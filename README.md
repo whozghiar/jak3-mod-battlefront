@@ -6,7 +6,7 @@
   <img src="https://img.shields.io/badge/AI--assisted-Modding-purple.svg" alt="AI Assisted">
 </p>
 
-> **Contents:** [Overview](#overview) · [Key Features](#key-features) · [Download & Play](#download--play-via-opengoal-launcher-players) · [Developer Setup](#developer-setup--local-compilation) · [Demo Video](#demonstration-video) · [Technical Documentation](#technical-documentation)
+> **Contents:** [Overview](#overview) · [Game modes and maps](#game-modes-and-maps) · [Classes](#classes) · [Health, armor and damage](#health-armor-and-damage) · [Battle setup](#battle-setup) · [Menus](#menus) · [Controls](#controls-for-every-class) · [Download & Play](#download--play-via-opengoal-launcher-players) · [Developer Setup](#developer-setup--local-compilation) · [Technical Documentation](#technical-documentation)
 
 ---
 
@@ -18,86 +18,181 @@ Haven City or Spargus, up to 200 units at once, and you play a soldier of either
   <img src="docs/img/mod/battle.gif" width="640" alt="A guard fighting in Jak 2's Haven City among both armies">
 </p>
 
-- **Target Game:** Jak 3, with Jak 2 installed too: the battlefield is built from it.
+- **Target Game:** Jak 3, with Jak 2 installed too: the city battlefield, Jak 2's red guards and Spargus's Oracle
+  are built from it.
 - **Repository:** [`whozghiar/jak3-mod-battlefront`](https://github.com/whozghiar/jak3-mod-battlefront), created from the modding base [`whozghiar/jak-project`](https://github.com/whozghiar/jak-project)
+- **Two armies:** the Freedom League (blue guards, jetpack guards, blue robotguards and spider robots, and Ashelin)
+  against the Krimzon Guard (Jak 2's red guards, jetpack guards, robotguards, spider robots, and Baron Praxis).
+  A unit on its way fights the enemies it meets, then goes on; each side's shots are its color.
+- **A game of its own:** a title menu, a battle setup, class, respawn and result pages in the look of the game's
+  menus, in English and French. Missions, vehicles and saving are off during a battle. Nothing is saved: a battle
+  ends with the session.
 
-## Key Features
-- **Jak 2's Haven City as the battlefield:** the whole city, built at install from your own Jak 2 and
-  Jak 3 discs. Its doors stay closed: the war is in the streets.
-- **Spargus as the battlefield:** the desert city, built at install from your Jak 3, without its
-  people, its doors to the garage, the arena and the palace closed. A battle of its own there: the
-  destruction of an objective. The Freedom League defends a precursor artifact standing in place of
-  the white eco fountain, in the middle of the east district, and comes down from the sky around it;
-  its units hunt the Krimzon Guard's all over the district. The Krimzon Guard comes down everywhere
-  else to destroy it, fighting the blue units that come near. A blue force field walls off the west
-  district at the pass: a wall, it harms nobody. Always 30 units a side at
-  once; the Freedom League has no tickets, the Krimzon Guard the setup's (500 at most); a fallen
-  unit's place waits 5 s. No point is taken: the artifact destroyed
-  (its explosion, then the result), the Krimzon Guard wins; the time up, or the Krimzon Guard out of
-  units, the Freedom League. The artifact's health shows in a small bar top left.
-- **Two armies:** the Freedom League (blue guards, jetpack guards, blue robotguards and spider
-  robots, and Ashelin herself when the battle setup lets special characters in) against the Krimzon
-  Guard (Jak 2's red guards, jetpack guards, robotguards, spider robots, and Baron Praxis himself
-  with special characters). Once a side has lost a tenth of its units, its champion comes to fight
-  for it, once a battle: Baron Praxis for the Krimzon Guard, Ashelin for the Freedom League, a health
-  bar shown when you are near them. Up to 200 units fight
-  at once across the city, half a side, drawn from reserves of 50 to 1000, or unlimited. A unit on
-  its way to a point fights the enemies it meets, then goes on. The guards and robotguards fight
-  with their guns only, no blows, and a guard aims before it fires. Each side's shots are its color, and
-  the top left corner counts each side's units alive. You walk through the units of your side.
-- **Capture the city:** each side has two headquarters, and each of the 13 other districts has a
-  control point. Bring more units than the enemy near a point: in 20 s an enemy point turns neutral,
-  in 15 s a neutral point is yours. Its icon fills in the taking side's color and blinks while both
-  sides are even there. Hold every point, or outlast the enemy's reserves, to win.
-- **Reinforcements where you hold ground:** a troop transport over each headquarters, in its most
-  open ground, drops 100 units, then rises into the sky for good; units fall from the sky at the
-  points your side holds, at the one nearest a point under attack first. You respawn at any of them.
-- **Nine classes to play,** each with its own model, moves and weapons.
-- **A shooter's camera:** third person over the shoulder, free aim with the right stick.
-- **A game of its own:** a title menu, a battle setup, class, respawn and result pages in the look of
-  the game's menus, in English and French. Missions, vehicles and saving are off during a battle.
+## Game modes and maps
+
+Each map has its own game mode. Pick it on the war zone page.
+
+| Map | Mode | Goal |
+|---|---|---|
+| [Jak 2's Haven City](#conquest-jak-2s-haven-city) | Conquest | Take and hold the city's 13 control points, or wipe out the enemy's units |
+| [Spargus](#destruction-spargus) | Destruction | The Krimzon Guard destroys the Oracle; the Freedom League holds out |
+
+### Conquest: Jak 2's Haven City
 
 <p align="center">
-  <img src="docs/img/mod/setup.png" width="400" alt="The battle setup: time limit, units, victory condition, sides and the city's map">
-  <img src="docs/img/mod/class-page.png" width="400" alt="The class page: the classes and their buttons, the class picture, the objective and the map">
+  <img src="docs/img/mod/hud.png" width="480" alt="A red guard at control point M: its icon under the reserves fills in red as he takes it">
 </p>
 
-### Classes
+The whole of Jak 2's city, built at install from your Jak 2 and Jak 3 discs. Its doors stay closed: the war is in
+the streets.
 
-| Class | Side | Health | Buttons |
-|---|---|---|---|
-| Guard | Both (blue or red) | 24 | R1 fire, D-pad weapon (rifle 20/100, grenade launcher 5, tazer), Triangle reload, Square rifle butt, X jump, L1 crouch, L2 or R2 + left stick strafe or roll |
-| Jetpack guard | Both | 18 | X climb, Circle descend, neither to hover; R1 twin shots, L1 rocket (10), R2 boost on dark eco |
-| Robotguard | Both (blue or red) | 24 | R1 twin shots, L1 grenade (10), Square punch, Circle red shield for 5 s, R2 roll as a ball |
-| Spider robot | Both (blue or red) | 12 | X 11 m leap, Square shock headbutt on up to 3 foes, R2 blue eco sprint (the blue eco the player's spider kills drop refills it), L1 self-destruct blast once charged |
-| Baron Praxis (special character) | Krimzon Guard | 36 | Left stick run (pushed a little: walk; pushed back at a run: he turns about), X jump, Square overhead sword chop, Circle spinning slash, R2 yellow eco ball thrown with a diagonal cut (his yellow gauge), L2 a white barrier: foes thrown out, no damage, a slow walk. In the air: X then Square, he dives and plants his sword in the ground, a blow all around; X then Circle, a full spin of his sword |
-| Ashelin (special character) | Freedom League | 36 | Jak's moves. Left stick run, X jump and X again in the air (a flip), R1 both pistols in turn with their recoil, while walking, or running with the stick pushed toward the aim (10 rounds a magazine, 150 carried), Square Jak's punch, lunging ahead, her fingers growing, Triangle reload (one pistol then the other, while she keeps moving), L1 crouch, L1 + left stick roll and X during the roll a long flip, Circle spinning kick, Circle in the air spinning jump kick, R2 + left stick left or right side flip, L2 grenade thrown overhand, flying in an arc, on the run too (10); the stick or a button cuts the end of a move short |
+- **Points:** each side has two headquarters, held for good, and each of the 13 other districts has a control
+  point, lettered A to M from the palace to the slums.
+- **Capturing a point:** bring more units than the enemy within 50 m of it. In 20 s an enemy point turns neutral,
+  and in 15 s a neutral point is yours.
+  - While you stand at a point, its icon shows under the reserves, its letter in the middle. It fills clockwise in
+    the taking side's color, and blinks while both sides are even there.
+  - Each point shows a beam of light in its holder's color.
+- **Reinforcements:**
+  - A troop transport over each headquarters drops 100 units, then rises into the sky for good.
+  - Units fall from the sky at the points your side holds, first at the one nearest a point under attack.
+  - You respawn at any of these points.
+- **Victory:** hold every control point for 20 s (the **Control points** condition), or wipe out the enemy's
+  units. When the time limit runs out, the side holding more points wins, then the side with more units.
 
-| Blue guard | Blue jetpack guard |
+### Destruction: Spargus
+
+<p align="center">
+  <img src="docs/img/mod/spargus.jpg" width="400" alt="The Oracle in its Dark Makers' shield, its eyes lit, facing the Krimzon Guard's camp; top left the shield's bar at 100 %">
+  <img src="docs/img/mod/oracle-fall.gif" width="400" alt="The Oracle destroyed: it sinks into the ground amid explosions, then the Krimzon Guard's victory">
+</p>
+
+The desert city, built at install from your Jak 3. Its people are gone, its doors to the garage, the arena and the
+palace are closed, and its market has no crates, sacks, baskets or fruit stands in the way.
+
+- **The objective:** the Oracle, the statue of Jak 2's oracle, standing in place of the white eco fountain in the
+  middle of the east district and facing the Krimzon Guard's camp.
+  - The Freedom League defends it and comes down from the sky around it; its units also hunt the Krimzon Guard's
+    all over the district.
+  - While the Oracle is under attack (hit in the last 6 s, or an enemy within 40 m of it), three Freedom League
+    units in four turn on the enemy nearest it and run there.
+  - The Krimzon Guard comes down everywhere else to destroy it, fighting the blue units that come near.
+- **The Oracle's shield:** a Dark Makers' shield surrounds it, with a quarter of its health (1200 points). It takes
+  every hit first and glows red as it is hit; at none left it bursts into shards.
+- **The Oracle itself:** once the shield is gone, its 4800 points take the hits, and it flashes red at each one.
+  The bar top left shows the shield's percent in black, then the Oracle's in blue. At the Oracle's point, the
+  icon under the reserves is a plain blue disc.
+- **The force field:** a blue force field walls off the west district at the pass. It is a wall: it harms nobody.
+- **Units:** always 30 a side at once.
+  - The Freedom League has no tickets.
+  - The Krimzon Guard has the setup's units, 500 at most. A fallen unit's place waits 5 s.
+- **Victory:** if the Oracle is destroyed (it sinks into the ground amid explosions, then the result), the
+  Krimzon Guard wins. If the time runs out, or the Krimzon Guard runs out of units, the Freedom League wins.
+
+<p align="center">
+  <img src="docs/img/mod/spargus-battle.jpg" width="480" alt="The Oracle under attack, its shield red with the hits, the Freedom League's units fighting the attackers around it">
+</p>
+
+### Champions
+
+Once a side has lost a tenth of its units, its champion comes to fight for it, once a battle: Baron Praxis for
+the Krimzon Guard, Ashelin for the Freedom League. A health bar shows when you are near them. The setup's **AI
+champions** turns them off.
+
+## Classes
+
+Each side has a guard, a jetpack guard, a robotguard and a spider robot, and its special characters: Ashelin for
+the Freedom League, Baron Praxis and Krew for the Krimzon Guard. Each has its own model, moves, weapons, health
+and armor. Pick one on the class page before the battle, after a death, or through the battle menu's Redeploy.
+
+Each class has a page of its own, in [docs/classes](docs/classes/README.md): read it for its weapons and their
+damage, its controls and every animation it plays.
+
+| Class | Side | Health | Armor | In a line |
+|---|---|---|---|---|
+| [Guard](docs/classes/guard.md) | Both, blue or red | 30 | 2 | Rifle, grenade launcher and tazer; fires and reloads on the move |
+| [Jetpack guard](docs/classes/jetpack-guard.md) | Both | 20 | 1 | Flies; twin shots, rockets, a boost on dark eco |
+| [Robotguard](docs/classes/robotguard.md) | Both | 35 | 3 | Twin shots, grenades, a punch, a red shield; rolls as a ball |
+| [Spider robot](docs/classes/spider-robot.md) | Both | 15 | 0 | Leaps; a shock headbutt, a sprint, a blast that kills all around |
+| [Baron Praxis](docs/classes/baron-praxis.md) | Krimzon Guard | 80 | 3 | A sword thrust and spins, a yellow eco ball, a white barrier |
+| [Ashelin](docs/classes/ashelin.md) | Freedom League | 60 | 2 | Two pistols, Jak's punch and kicks, grenades, flips |
+| [Krew](docs/classes/krew.md) | Krimzon Guard | 70 | 2 | Floats on his chair, fires its lamp, calls three clones |
+
+Baron Praxis, Ashelin and Krew are the special characters: on the class page when the setup's **Special
+characters** is Yes (the default).
+
+<p align="center">
+  <img src="docs/img/mod/guard-transitions.gif" width="320" alt="A red guard firing while walking, then while running, stopping from a run, then reloading on the run">
+  <img src="docs/img/mod/krew.gif" width="320" alt="Krew firing from his hover chair's lamp, then calling three clones">
+</p>
+
+## Health, armor and damage
+
+- **Health and armor:** every unit, yours or the game's, has the health and armor of its class (table above). A hit
+  takes its damage less the armor of the one it hits, 1 point at least. A rifle shot of 10 takes 8 from a guard,
+  7 from the Baron, and 6 from him behind his barrier.
+- **The health ring:** it always starts full, with all its 16 green dots, whatever your class. It loses them in the
+  share of your health a hit takes. A spider of 15 points and a guard of 30 both see a full ring, and a hit of
+  half their health turns half the dots red.
+- **Your own hits:** your shots and blows deal twice a unit's damage to the game's units and to the Oracle, but
+  not to the champions.
+- **Health packs:** a pack gives back 4 points.
+- **Spawning:** you come down from the sky with a 3 s shield.
+
+## Battle setup
+
+<p align="center">
+  <img src="docs/img/mod/setup.png" width="480" alt="The battle setup: its six settings, the sides, the map and Next">
+</p>
+
+Left and Right change a setting; the choices stay from one battle to the next.
+
+| Setting | Choices | Default |
+|---|---|---|
+| Time limit | None, 5, 10, 15, 20 or 30 min | None |
+| Units per side (Spargus: Krimzon Guard units) | 50 to 1000 by 50, or Unlimited | 500 |
+| Units at once in the city | 60 to 200 by 20, both sides together (not in Spargus: 30 a side) | 200 |
+| Victory | Control points, or Units wiped out (not in Spargus) | Control points |
+| Special characters | Yes: Baron Praxis and Ashelin on the class page | Yes |
+| AI champions | Yes: each side's champion comes to fight once it has lost a tenth of its units | Yes |
+| Your side, The enemy | Freedom League or Krimzon Guard | Krimzon Guard, Freedom League |
+
+## Menus
+
+| Menu | What it does |
 |---|---|
-| <img src="docs/img/mod/blue-guard.gif" width="400" alt="Blue guard: rifle, grenade, tazer and roll"> | <img src="docs/img/mod/blue-jetpack.gif" width="400" alt="Blue jetpack guard: climb, hover, rocket and boost"> |
-| **Red Krimzon Guard** | **Red jetpack guard** |
-| <img src="docs/img/mod/red-guard.gif" width="400" alt="Red Krimzon Guard: rifle, grenade, tazer and roll"> | <img src="docs/img/mod/red-jetpack.gif" width="400" alt="Red jetpack guard: climb, hover, rocket and boost"> |
-| **Robotguard** | **Spider robot** |
-| <img src="docs/img/mod/robotguard.gif" width="400" alt="Robotguard: shots, shield, ball and grenade"> | <img src="docs/img/mod/spider.gif" width="400" alt="Spider robot: leap, sprint and headbutt"> |
+| Title menu | START on the title screen: **Start a battle**, Options, Quit |
+| War zone | Haven City (Jak 2) or Spargus, each with its game mode and map. A war zone whose game was not extracted is greyed |
+| Battle setup | The settings above and the sides; Next opens the class page |
+| Class page | The side's classes, the picked class's picture and buttons, the objective and the map; **Start the battle** |
+| Respawn | After a death, X respawns you at your point as your class; Triangle opens this page: class and respawn point on the map, Spawn |
+| Battle menu | START in a battle pauses it: Resume, New battle, Redeploy (change class or respawn point; it costs a unit unless you were out of combat for 30 s), Restart the battle, Quit the battle, Controls |
+| Controls | Every class's buttons, Left and Right for another class |
+| L3 map | In a fight, L3 shows your kills and deaths and the live map of the battle with both armies |
+| Result | Victory or defeat, the winning side and each side's losses; X leaves the battle for the title menu |
 
-### Controls for every class
+<p align="center">
+  <img src="docs/img/mod/title.jpg" width="320" alt="The title menu: Start a battle, Options, Quit">
+  <img src="docs/img/mod/zone.jpg" width="320" alt="The war zone page: Haven City (Jak 2) and Spargus, each with its game mode and map">
+  <img src="docs/img/mod/class-page.png" width="320" alt="The class page: the Freedom League's classes, Ashelin picked, her buttons, the objective and the map">
+  <img src="docs/img/mod/respawn.png" width="320" alt="The respawn page: Baron Praxis picked, the respawn point and the map">
+  <img src="docs/img/mod/pause.jpg" width="320" alt="The battle menu: Resume, New battle, Redeploy, Restart the battle, Quit the battle, Controls">
+  <img src="docs/img/mod/controls.jpg" width="320" alt="The Controls page: every class's buttons">
+  <img src="docs/img/mod/map.png" width="320" alt="L3: kills, deaths and the live map with both armies">
+  <img src="docs/img/mod/victory.png" width="320" alt="The result page at the end of a battle">
+</p>
+
+## Controls for every class
 
 | Button | Action |
 |---|---|
+| Left stick | Move |
 | Right stick | Aim |
-| L3 | Your kills and deaths, and the live map of the city |
+| L3 | Your kills and deaths, and the live map of the battle |
 | R3 held + left stick | Forward: the camera closer; back: farther (you stand still meanwhile) |
-| START | The battle menu, battle paused: Redeploy (change class or respawn point), Restart, Quit, Controls (every class's buttons) |
+| START | The battle menu, the battle paused |
 
-<p align="center">
-  <img src="docs/img/mod/hud.png" width="400" alt="In a fight: the reserves at the top, the weapon and ammo at the top right, the class gauge in the health ring">
-  <img src="docs/img/mod/map.png" width="400" alt="L3: kills, deaths and the live map with both armies">
-  <img src="docs/img/mod/respawn.png" width="400" alt="The Respawn page: class and respawn point on the map">
-  <img src="docs/img/mod/victory.png" width="400" alt="The result page at the end of a battle">
-</p>
-
-*Recorded in game, with the game's language set to French.*
+*Recorded in game, in English or French.*
 
 ## Download & Play via OpenGOAL Launcher (Players)
 

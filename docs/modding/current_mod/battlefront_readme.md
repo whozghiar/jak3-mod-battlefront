@@ -2,8 +2,18 @@
 
 This guide explains how the Battlefront mod for Jak 3 works, for developers and agents who change
 it: the ideas it rests on, how a battle runs, where the code lives, which engine limits it raises
-and how to test it. Players read the root [`README.md`](../../../README.md); the smoke tests are in
+and how to test it. Players read the root [`README.md`](../../../README.md) and each class's page in
+[`docs/classes`](../../classes/README.md); the smoke tests are in
 [`battlefront_tests.md`](battlefront_tests.md).
+
+**Unit pages** (AGENTS.md rule 7): a Claude artifact for each unit lists every animation it plays in
+game (a GIF of each, from a smoke run), its abilities and its stats; a change to a unit updates its
+page, its `docs/classes` page and the README together.
+
+| Unit | Artifact | Smoke run |
+|---|---|---|
+| Guard | https://claude.ai/artifact/BthHg69ea7VS5sne3ANoLQ | Scenario 160 |
+| Krew | https://claude.ai/artifact/QFCjGvgdaL6mTXaHcnzHJH | Scenarios 159 and 161 |
 
 **Contents:** [1. The idea](#1-the-idea) · [2. Key notions](#2-key-notions) ·
 [3. How a battle runs](#3-how-a-battle-runs) · [4. Files](#4-files) ·
@@ -194,16 +204,20 @@ Baron, as the first champion:
 - **His thinking** (`bf-boss-think`) presses his pad: the nearest foe within 80 m, else the nearest
   Freedom League unit anywhere, else a point to take; a slash, a spin among two foes or more, a jump
   and plant every fourth blow, his eco ball at 8 to 40 m; a jump, then a way around, when stuck.
-- **His health** is 300 points on the 24 point scale (`BF_BOSS_BARON_HP`, `bf-boss-hp-max`, round
-  58: at 100 he fell to a few seconds of the player's fire, the author's "too vulnerable"; 480 until
-  round 52); Ashelin's stays 100 (`BF_BOSS_HP`). In scenario 145 the Freedom League's army took
-  about 110 of his points in 30 s.
+- **His health and armor** are his class's (§2.3, `bf-boss-hp-max`, `bf-boss-armor`, round 62):
+  80 points and 3 of armor, Ashelin's 60 and 2. The player's double damage is not dealt to the
+  champions. Until round 61 he had 300 points of a scale where a guard had 24, Ashelin 100.
 - **Hit reactions** (round 60, the author's wish). Ashelin and the Baron, the player's and the
-  champions', play their hit clip as a hit hurts them (hers, Jak 3's `ashelin-blue-hit-front0`,
-  0.45 s; his, the `r45 hit` capture, 0.83 s), their move broken off, and no attack hurts them
-  meanwhile (`bf-avatar-hurt!`, `hurt-until`: the player's through `target-attacked`, the champion's
-  through `bf-boss-body-hit`); a new reaction comes 1.5 s after the last at the soonest
-  (`BF_HURT_GAP`), the hits between hurting unplayed, so a crowd's fire cannot hold them in it. His
+  champions', play their hit clip as a hit hurts them, their move broken off, and no attack hurts
+  them meanwhile (`bf-avatar-hurt!`, `hurt-until`: the player's through `target-attacked`, the
+  champion's through `bf-boss-body-hit`); a new reaction comes 1.5 s after the last at the soonest
+  (`BF_HURT_GAP`), the hits between hurting unplayed, so a crowd's fire cannot hold them in it.
+  Hers is Jak 3's `ashelin-blue-hit-front0` (0.45 s). His (round 63, the author's wish: a reaction
+  like Jak's) is a recoil made by `make_baron_clips.py` (0.6 s: chest and head thrown back, arms
+  flung out, knees bent), with Jak's knock back and blinking: pushed back at 8 m/s for 0.15 s
+  (`BF_BARON_KNOCK_SPEED`, `BF_BARON_KNOCK_TIME`, 1.5 m measured) and hidden a twentieth of a second
+  in two while it runs (`bf-baron-update`; 17 of 40 frames measured). The capture it replaced, an
+  impact pose of 0.83 s, hardly moved. His
   health bar shows within
   60 m of the player (`bf-draw-boss-bar`, Ashelin's blue bar above his red one). The other side's
   units within 40 m turn onto a champion (`bf-city-retarget`, `bf-city-boss-pull!`): the battle's
@@ -211,7 +225,7 @@ Baron, as the first champion:
 
 **Ashelin, the Freedom League's special character** (round 53, `battlefront-ashelin.gc`), on its
 class page's fifth row with the setup's special characters on (as the Baron on the Krimzon Guard's),
-36 points of health as a class, 100 as the champion:
+60 points of health and 2 of armor, as a class and as the champion (§2.3):
 
 - **Her model** is Jak 3's own (DESOASIS's `ashelin-lod0`), made at install by `mod_models.py`
   (`models.jsonc` `bf-ashelin`, CTYPESC): her red (top, shoulder pad, buckle, shoe plates, badge)
@@ -260,7 +274,10 @@ class page's fifth row with the setup's special characters on (as the Baron on t
   magazine full 1.57 s in, 2.23 s in all. Her grenade throw is made by the script on Jak's gun stance
   (`make_throw`, two-joint arms reaching set places): her left hand to the pocket on her hip, the
   grenade brought before her chest where her right hand pulls the pin, her chest turned and her arm
-  back, then over her shoulder and down across her, 1.33 s, the grenade leaving at 0.93 s.
+  back, then over her shoulder and down across her: 41 keys, which the game plays in 0.67 s
+  (measured, scenario 153). The grenade leaves her hand at its highest, 0.43 s in
+  (`BF_ASH_THROW_AT`, round 62, the author's wish: until then at 0.93 s, after her arm had thrown,
+  and she stood still at the clip's last key until 1.33 s).
   At install `mod_models.py` makes her clips from that file and from her rip
   (`made_from`, `made_clips`): her fingers closed on her grips as in her own firing clip
   (`pose_from`, `mirror_limbs` for the left hand), her right pistol kept in her right hand (`attach`,
@@ -357,14 +374,43 @@ table every frame (the stock game rebuilds it at each reset), and twice a second
 their march. A thin background probe from the unit's eyes to its foe (`bf-city-sees?`) passes over
 a foe behind a wall. The player's own side never targets him.
 
-**One 24-point scale.** Every class and unit has its health in points (guards and robotguards 24,
-jetpack guards 18, spiders 12) and every attack its damage in points (rifle 8, grenade 20, tazer
-24, blow 10). Two wrappers turn points into the game's units:
+**Health and armor** (round 62, the author's table). Every class and unit has its health in points
+and an armor; a hit's points less the armor of the one it hits are taken off, 1 point at least
+(`bf-armored`, `*bf-class-hp*`, `*bf-class-armor*` in `battlefront-h.gc`):
+
+| Class or unit | Health | Armor |
+|---|---|---|
+| Guard (blue or red) | 30 | 2 |
+| Jetpack guard | 20 | 1 |
+| Robotguard | 35 | 3 |
+| Spider robot | 15 | 0 |
+| Baron Praxis | 80 | 3; 4 behind his barrier (L2) |
+| Ashelin | 60 | 2 |
+| Krew | 70 | 2 |
+| The Oracle (Spargus) | 4800, its shield 1200 first (round 63: doubled) | 0 |
+
+The author gave the guards', the Baron's and Ashelin's; the jetpack's, robotguard's and spider's
+armor was balanced with the damages, every one of round 61 raised by a quarter with the health:
+
+| Attack | Damage | Attack | Damage |
+|---|---|---|---|
+| Rifle shot | 10 | Robotguard shot, Ashelin's pistol | 5 |
+| Grenade, rocket, Ashelin's grenade | 25 | Jetpack shot | 8 |
+| Tazer | 32 | Rifle butt, robot punch, dive kick | 12 |
+| Spider bite | 15 | Spider's blast (L1) | 40 |
+| Baron: thrust, spin, plant | 20, 18, 25 | Baron's yellow eco ball | 32 |
+| Ashelin: punch, kicks | 20, 18 | A health pack gives back | 4 |
+
+Two wrappers turn points into the game's units:
 
 - For units, a `damage-enemy-from-attack!` method on `nav-enemy` takes the attack's share of the
-  unit's hit points, nothing from a unit of the same side, and counts the player's kills.
-- For the player, the `target-attacked` wrapper refuses his own side's attacks and scales the
-  others to Jak's health.
+  unit's hit points, less its armor (`bf-unit-armor`), nothing from a unit of the same side, and
+  counts the player's kills.
+- For the player, the `target-attacked` wrapper refuses his own side's attacks and takes the
+  others, less his class's armor (`bf-player-armor`), as the same share of Jak's health ring. The
+  ring always shows all its 16 places (`BF_HEALTH_DOTS`, the most `hud-classes.gc` draws), whatever
+  the class's points: a spider of 15 points and a guard of 30 both start with 16 green dots and lose
+  them in the share of their points a hit takes.
 
 **Blue eco** (the spider's sprint gauge, round 44) drops only from the units the player's spider
 kills (`bf-queue-drop`, since round 58, the author's wish): an AI spider's kills left it for every
@@ -393,12 +439,49 @@ he looks and moves.
   red guns' projectiles (`bf-rocket`, `bf-grenade`). The guard weapons spend Jak's own gun ammo, so
   the stock ammo pickups refill them; the battle saves Jak's ammo at its start and gives it back at
   its end.
+- **The foot guard's transitions** (round 64, the author's wish; the guard's rig has no clip for any
+  of them, Jak 2's or Jak 3's). A shot while the left stick is pushed (`*bf-stick-push*`, read by
+  `bf-pad-lock!` before any lock) or Jak moves faster than 1.5 m/s plays `gun-attack` on the upper
+  body (`bf-avatar-top-play`) over the walk or the run, and the player moves on; standing, the
+  whole-body shot that holds him still (round 28). The upper body's weight (`top-anim` interp, which
+  the stock control applies at once) rises over about 7 frames (`bf-avatar-top-ease`): a shot or a
+  reload blends in, on the run too. The stick let go at a run (faster than 9 m/s in the last 0.5 s)
+  goes straight to the idle, not through the walk as Jak slows (15 frames of it in the first test),
+  blended in over 0.3 s while the body leans back up to 14 degrees about its feet and straightens
+  (`bf-avatar-stop-lean`, `BF_STOP_*`). That lean runs from the camera's hook: it reads the avatar's
+  own clock, the caller's being another (the lean was cleared at once in the first test). Scenario
+  160: 6.9 m/s walking and 16.7 m/s running while firing, the upper body on 118 of 120 frames, a
+  reload on the run the same, the run's idle at the frame the stick let go.
 - **The HUD.** It reuses the stock pieces: the gun HUD (fed by an `update-values!` wrapper), the
   health ring's eco gauges for the class gauge (`bf-hud-health-gauges`, called from `hud-classes.gc`).
   The reserves meter, the crosshair, the rocket and grenade icons and the maps are drawn by the mod.
 
 Its settings (`gun`, `board`, `darkjak`...) belong to the avatar and leave with it, so Jak gets his
 moves back when it goes.
+
+**Krew** (round 64, the author's wish; `battlefront-krew.gc`, `BF_CLASS_KREW` 10), the Krimzon
+Guard's second special character: row 5 of its class page with **Special characters** Yes (six rows
+then, `bf-class-count` reads the side), portrait slot 10. The player's only: no champion. He is Jak
+2's Krew of his castle fight (`krew-lowres`, CAB.DGO) and his clone (`krew-clone`), made at install
+(`bf-krew`, `bf-krew-clone` in `models.jsonc`, the rip's own clips) and baked into both war zones'
+levels: the ports' `custom_models` with `"build": false`, built once by `game.gp` (two build-actor
+declarations of one model clash); his art's level is the war zone's (`bf-class-level`). He moves
+himself as the Baron does (`bf-own-mover?`, `bf-baron-step` and its probes, Jak hidden where he
+stands), gliding at 10 m/s facing the camera's way, no jump; his clip by the way he glides against
+the way he faces (`run`, `run-left`, `run-right`). R1 held fires the chair's lamp (node 33,
+`lightEnd`) at the crosshair, a guard-shot every 0.3 s (`BF_DMG_KREW_SHOT` 12, no ammo). R2, his
+green gauge full (`boost`: full at each life, 30 s to fill): `activate-clone`, and halfway into it
+three `bf-krew-clone`s at his left, his right and behind him (4 m, on the ground). A clone: its birth
+clip, then for 20 s it glides at the Freedom League unit nearest it within 45 m (`*bf-unit-dots*`),
+stops 10 m off and fires 12 every 1.2 s; 20 points; a Krimzon Guard unit in the attack controller
+(`bf-city-boss-attacker!`, the champions' call), so the blue units hate it; its hologram textures
+drew dark, so it glows green (its emissive color). Hit, Krew plays `knocked`, is knocked back and
+blinks (`bf-avatar-hurt!` with the Baron and Ashelin, 0.55 s). His death: `death-spin` then
+`death-land`. The camera sits 2 times his height behind him and 0.55 times to his right (1.6 and 0.3
+for the others): his chair is as wide as he is tall. Scenario 159: 5 shots in 1.5 s, three clones,
+no second call before the gauge fills, the clones' 3 to 9 shots in 10 s at four blue guards put
+before him (two runs; one blue unit had a clone as its foe in one), his hit and death. Scenario
+161: his shots and clones in Spargus.
 
 **Baron Praxis is not Jak in disguise.** The Krimzon Guard's fifth class (`BF_CLASS_BARON`,
 `battlefront-baron.gc`), a special character: on the class page only when the battle setup's
@@ -415,12 +498,12 @@ stands each frame, so the camera, the units' aim and the hits taken are still Ja
 | Left stick | Run (16 m/s, the player's guard's pace) toward the stick, against the camera; a light push walks (under 4 m/s) | `BF_BARON_RUN`, `bf-baron-stick` |
 | Left stick back at a run | He turns about on the spot (his 180 degree turn's clip), then runs off the other way | `BF_BARON_TURN_TIME` |
 | X | Jump, the height of Jak's double jump (6 m) | `BF_BARON_JUMP` |
-| Square | Overhead sword chop, Jak's spin kick's hitbox (round 61), 16 damage | `bf-jak-spin-strike` |
-| Circle | Spinning slash, Jak's spin kick's hitbox, 14 damage, twice | `bf-jak-spin-strike` |
-| R2 | Jak 1's yellow eco ball straight ahead (`bf-eco-ball`, 24 damage) at the blow of a diagonal cut, a quarter of his yellow gauge, which fills in 20 s | `bf-baron-cast` |
-| X then Square (in the air, or both at once) | He dives (14 m/s), his sword raised, and plants it on landing: 20 damage within 5 m, the red gun 3's blast on the ground | `bf-baron-plant-blow` |
-| X then Circle (in the air, or both at once) | A full spin of his sword, his fall slowed to 30 %: Jak's spin kick's hitbox (6 m under him too until round 60), 14 damage, twice | `BF_BARON_AIRSPIN_*` |
-| L2 held | A white barrier for Light Jak's: the robotguard's shield sphere (`bf-shield-raise!`), white; no damage taken, foes within 4 m thrown out, a slow walk | `bf-baron-shield` |
+| Square | Fencing thrust (round 63; an overhead chop until round 62): a lunge, his blade pointed ahead, 0.6 s, striking 0.2 s in along the blade, 20 damage as Jak's punch: two spheres of 1.5 m, 1.4 and 2.9 m ahead of him 1.6 m up (to 4.4 m ahead) | `bf-baron-thrust-strike` |
+| Circle | Spinning slash, 0.75 s, a sphere of 3.6 m around him 1.6 m up, 18 damage as Jak's spin kick, twice | `bf-baron-spin-strike` |
+| R2 | Jak 1's yellow eco ball straight ahead (`bf-eco-ball`, 32 damage) at the blow of a diagonal cut (0.56 s), with the sound of Jak 3's yellow gun firing (`yellow-shot-fir`, round 62), a quarter of his yellow gauge, which fills in 20 s | `bf-baron-cast` |
+| X then Square (in the air, or both at once) | He dives (14 m/s), his sword raised, and plants it on landing: 25 damage within 5 m, the red gun 3's blast on the ground | `bf-baron-plant-blow` |
+| X then Circle (in the air, or both at once) | A full spin of his sword (0.57 s), his fall slowed to 30 %: his spin's sphere of 3.6 m, 18 damage, twice | `BF_BARON_AIRSPIN_*` |
+| L2 held | A white barrier for Light Jak's: the robotguard's shield sphere (`bf-shield-raise!`), white; his armor 4 behind it (`*bf*` guard?, round 62: no hit went through until then), foes within 4 m thrown out, a slow walk | `bf-baron-shield` |
 
 **Jak's hitboxes** (round 61, the author's wish: Ashelin's punch and kicks and the Baron's sword
 "the same as Jak's"; `bf-jak-strike` in `battlefront-baron.gc`). Jak's blows are spheres set by
@@ -431,6 +514,16 @@ point 1.3 m above his feet and one of 1.3 m on his forearm (node 27, `Rforarm`; 
 `bf-shape-touches?` tests on the foe's own spheres (a crimson guard has two body spheres of 1.5 m,
 1.5 and 2.4 m up, and two on its joint 14). A blow is tested once, when it lands. Jak's punch lasts
 0.35 s and his spin kick 0.38 s, both striking all along (measured in the game, scenario 149).
+Since round 62 (the author's wish: their effect on the foes as Jak's) a blow is sent as Jak's of
+its kind: mode `'spin` and penetrate `(touch spin)` for the kicks and the sword, `'punch` and
+`(touch punch)` for her punch (`bf-send-attack-mode`, `bf-boss-send-attack`), so a guard is knocked
+away as by Jak; and Jak's own sparks and sound fly where the spheres meet (`bf-jak-hit-effect`:
+`group-spin-hit` and `spin-hit`, `group-punch-hit` and `punch-hit`), the pad buzzing for the
+player's. The game plays those on Jak's side when his collision lands a blow, never for an attack
+sent by event (Lisp wiki, jak3 4.53). Since round 63 (the author's wish: his reach as Jak's, to his
+sword's length) the Baron's sword strikes with spheres of its own reach, not Jak's (the table above):
+Jak's spin kick's 2.2 m was a third of his sword's sweep. Scenario 157 measured a blue guard struck
+3.8 m ahead by his thrust and 3.2 m aside by his spin, each knocked away (penetrate punch, spin).
 
 He moves as Jak does (round 45): he speeds up and slows down over a few frames (`BF_BARON_ACCEL`,
 `BF_BARON_DECEL`), turns toward the stick at up to 720 degrees a second and leans into the turn by
@@ -440,8 +533,10 @@ cover the ground he covers (`bf-baron-play`: the clip's ground a second at rate 
 moving); his walk's capture goes 27.6 degrees off the way it faces, so his model turns that much
 while he walks (`BF_BARON_WALK_YAW`). His run's stride is widened 1.6 times (round 46): played 2.6
 times as fast at 16 m/s, the capture looked sped up; now 1.9 times. His attacks play their clips
-whole, 1.3 times as fast, the blows landing as the clips strike (`BF_BARON_SLASH_AT`,
-`BF_BARON_SPIN_AT`, `BF_BARON_CAST_AT`). In the air his attacks are the two combos above; his body
+whole, the blows landing as the clips strike (`BF_BARON_SLASH_AT`, `BF_BARON_SPIN_AT`,
+`BF_BARON_CAST_AT`): since round 63 (the author's "much too slow") the spins twice as fast
+(`BF_BARON_SPIN_RATE`), the cast and the plant 1.8 times (`BF_BARON_ATTACK_RATE`), the thrust as made
+(`BF_BARON_THRUST_RATE`); all 1.3 times until then. In the air his attacks are the two combos above; his body
 stops at the foes he runs into (`bf-baron-push-out!`, from `*bf-unit-dots*`), and a faint green aura
 rises along his blade (part 5232, `bf-baron-aura`: the blade's two ends in the `sword` joint's
 frame, node-list 41).
@@ -463,6 +558,11 @@ holds joint keys only, and `mod_models.py` puts it on the ripped model (`clip_fi
 - **widens his run's stride** (`STRIDE`, round 46): each leg joint turned away from its mean pose
   over the cycle 1.6 times as far, his bounce with it, and prints the ground the feet cover.
 - **keeps his legs tucked** in his spin in the air (`LEGS_FROM`: his jump's top).
+- **makes his thrust and his recoil** (`MADE`, round 63): no capture is either move (Jak's own
+  `hit-from-front`, put on him by the studio, ended on his sword arm raised overhead). Each starts
+  and ends on his idle's first pose, its joints turned in the world frame (`world_turn`), his sword
+  arm reaching a point by the analytic two-joint arm of the two-handed grip (`arm_reach`), and for
+  the thrust the blade turned to point ahead (`AHEAD`, `thrust_move`).
 
 His plant's capture, `great sword jump attack.fbx`, goes through Blender first (imported and
 exported again unchanged): the studio's FBX loader refuses the Mixamo file ("Unknown property
@@ -482,8 +582,9 @@ turns neutral in `BF_NEUTRALIZE_TIME` (20 s), then a neutral point is captured i
 (15 s). The holder's majority takes a neutralization back down; equal numbers of both sides
 contest it: the progress holds (`bf-point-contested?`). Under the reserves, the point the player
 stands in shows as its radar mark filling clockwise in the taking side's color, blinking while
-contested (`bf-draw-capture-icon`). Each point shows as a beam of light in its
-holder's color.
+contested (`bf-draw-capture-icon`), its letter in the middle of the disc (`BF_LETTER_DX` and
+`BF_LETTER_DY`, measured on 1920 x 1440 shots in round 62: it sat a unit right of the middle and a
+unit below). Each point shows as a beam of light in its holder's color.
 
 `bf-check-victory` ends a fight: every control point held for 20 s (`BF_HOLD_WIN`, the **Control
 points** condition), the time limit (more points wins, then more units), or a side out of units.
@@ -622,7 +723,7 @@ past them (a crash as Spargus's fight began). It lists 16 at most (a MOD line in
 `city/common/ff-squad-control.gc`).
 
 **The destruction of an objective** (round 54, the author's wish; `battlefront-artifact.gc`,
-`bf-objective?`). A precursor artifact stands in place of Spargus's white eco fountain in the middle
+`bf-objective?`). The objective (the Oracle since round 63, a precursor artifact until then) stands in place of Spargus's white eco fountain in the middle
 of `wascitya` (2347.4, 5.6, -93.8 m, round 61, the author's wish: the troops spread wider around
 it; Jak 3's `light-eco-vent-27`, an actor the port leaves out). Rounds 59 and 60 had it by the force
 field at the pass (1989, 37.3, -338 m), rounds 57 and 58 at the foot of the arena's stairs (2326,
@@ -634,56 +735,85 @@ whatever the setup asks (`BF_SPARGUS_AT_ONCE`, `BF_SPARGUS_UNITS`, `bf-start-bat
 camps have no troop transport (`bf-city-transports`: its units all come down from the sky, and its
 ships brought none):
 
-- **The artifact** is Jak 3's precursor generator C (`precur-generator-c-ag`, the precursor core's),
-  which the port's `traffic.art` puts into `BFS` with its textures, drawn at 0.4 of its size on its
-  legs (`bf-artifact`, a process-focusable: a solid sphere the shots meet, 800 points of health on
-  the units' 24 point scale, the player's hits twice as hard). It is a Freedom League rifle guard in
-  the attack controller (`bf-city-artifact-attacker!`): the Krimzon Guard's units hate it. Its
-  small bar shows top left under the units alive (`bf-draw-artifact-bar`, 90 units wide; 220 at
-  the top middle until round 56). Destroyed, it bursts into the pieces of its
-  exploded model (a `joint-exploder`) in the Krimzon Guard's explosions, four more bursts around
-  it over 1.2 s (`BF_ARTIFACT_BLASTS`), and the result page comes 4 s later
-  (`BF_ARTIFACT_END_WAIT`, round 59: it came the frame it fell, over its explosion).
-- **No point is taken.** Spargus's points are the two camps and the artifact's, the Freedom
+- **The Oracle** (round 63, the author's wish: an oracle statue rather than a precursor artifact;
+  the code keeps the artifact's names) is Jak 2's oracle statue: one piece of the oracle level's
+  background, the TIE `whole-oracle` (`ORACLE.DGO`), made into a model at install by `mod_models.py`
+  (`bf-oracle` in `models.jsonc`, its `background` key: no skeleton, its feet's middle at the origin,
+  smooth normals made, its vertex colors a ripped merc model's gray, 0.43: white looked overexposed)
+  and baked into `BFS` by the port (`custom_models` in `port.jsonc`, built with no collide mesh: a
+  collide mesh takes 255 vertices at most). Jak 1's oracle comes out of the extraction with no
+  mesh, and Jak 3's oracles are eyes on a wall. It stands at 0.7 of its size (7.6 m tall), facing
+  the Krimzon Guard's camp (`bf-artifact`, a process-focusable: solid spheres 3.8 m up that the
+  shots meet, `BF_ARTIFACT_MIDDLE`, where the units aim; 4800 points of health, the player's hits
+  twice as hard). Rounds 54 to 62 had Jak 3's precursor generator C there, with 800, then 2400
+  points. Since round 62 (the author's wish) the Dark Makers' shield sphere stands around it
+  (`bf-artifact-shield`, the `dp-bipedal` troopers' and the robotguard's, in its own colors, 6.2 m
+  around its middle, from CTYPESA): a quarter of its health, 1200 points, which every hit takes
+  first, the shield heating red at each; at none left it bursts into its shards and the Oracle
+  takes the hits, flashing red for 0.3 s at each (`bf-artifact-post`, its emissive color). The bar
+  under the units alive shows the shield's percent in black while it holds (`Shield 80 %`), then the
+  Oracle's in blue (`62 %`). The capture icon at its point is a blue disc with no letter
+  (`bf-draw-capture-icon`): no point is taken there. It is a Freedom League rifle guard in the attack
+  controller (`bf-city-artifact-attacker!`): the Krimzon Guard's units hate it. Its small bar shows
+  top left under the units alive (`bf-draw-artifact-bar`, 100 units wide, its percent written in
+  it). Destroyed, it sinks 9 m into the ground over 4 s (`BF_ARTIFACT_SINK`), tilting back and
+  shaking, in the Krimzon Guard's explosion and four more on the ground around its foot
+  (`BF_ARTIFACT_BLASTS`), and the result page comes then (`BF_ARTIFACT_END_WAIT`, round 59: it came
+  the frame it fell, over its explosion).
+- **The market is clear** (round 63, the author's wish): Spargus's crates, sacks, baskets and fruit
+  stands (`wascity-market-crate`, `-sack-a/b`, `-basket-a/b`, `wascity-fruit-stand`) are no longer
+  among the props the port bakes into the background (`port.jsonc` `mesh.props`), nor their
+  collision boxes: 87 props of 16 kinds are left.
+- **No point is taken.** Spargus's points are the two camps and the objective's, the Freedom
   League's from the start; `bf-update-points` counts the units at it but never captures it, and the
-  victory by holding every point is off. The artifact destroyed, the Krimzon Guard wins; the time
+  victory by holding every point is off. The objective destroyed, the Krimzon Guard wins; the time
   up, or the Krimzon Guard out of units, the Freedom League. The Freedom League has no tickets
   (`bf-no-tickets?`, round 60, the author's wish: the defense; the top meter keeps its bar full, no
-  count): it loses only with its artifact. The setup's units per side are the Krimzon Guard's
+  count): it loses only with its objective. The setup's units per side are the Krimzon Guard's
   tickets, 500 at most, and its victory and units at once rows are hidden (`bf-config-hidden?`: the
   cursor passes over them).
 - **Each side on its side of `wascitya`.** Every unit comes down from the sky east of the pass (x
   over 2000 m, or in the pass's lane north of the field: x over 1970 m and z under -316 m, round
-  59): the Freedom League's 40 to 150 m from the artifact (`BF_SPARGUS_FF_MIN`, round 60, the
+  59): the Freedom League's 40 to 150 m from the objective (`BF_SPARGUS_FF_MIN`, round 60, the
   author's wish: not on it, the fight over the whole district; within 90 m until round 59), the
   Krimzon Guard's everywhere else, farther than 150 m from it (round 61; 170 m before).
   `bf-city-spawn-tick` sets `*bf-spawn-area*`, which `bf-city-spawn-spot` keeps to when it draws a
   poly anywhere. Since round 61 the Freedom League's camp is the port's `bfs-ff-camp` on the east
-  terrace above the artifact (128 m away; its name of rounds 50 to 53) and the Krimzon Guard's
+  terrace above the objective (128 m away; its name of rounds 50 to 53) and the Krimzon Guard's
   `bfs-stairs-camp` where the pass's lane meets the district (433 m away); rounds 57 to 60 had them
-  the other way, the artifact by the Freedom League's camp. Rounds 54 to 56 put the Freedom
+  the other way, the objective by the Freedom League's camp. Rounds 54 to 56 put the Freedom
   League in `wascityb` and the Krimzon Guard in `wascitya`. A jetpack guard comes down anywhere
-  there, an upper deck too (round 59): the lane by the artifact stands above its mesh's deck height,
+  there, an upper deck too (round 59): the lane by the objective stands above its mesh's deck height,
   and the Freedom League, wanting a jetpack guard first, brought almost no unit (25 in 2 minutes,
   5 to 7 awake of 30).
-- **The attackers go for it.** Every Krimzon Guard unit has the artifact as its foe, wherever it
+- **The attackers go for it.** Every Krimzon Guard unit has the objective as its foe, wherever it
   stands (`bf-city-artifact-pull!`, after the other hatreds), unless the foe it sees best stands
   within 25 m (`BF_ARTIFACT_KEEP`): it fights that one first (round 59, the author's wish: the blue
   units fought too; round 58 left them alone, the author having found them fighting on their way).
-  In scenario 146, 9 to 27 of 23 to 30 had the artifact as their foe. Until round 57 they turned onto
+  In scenario 146, 9 to 27 of 23 to 30 had the objective as their foe. Until round 57 they turned onto
   it within 80 m of it (over the pass until round 56) unless their foe stood within 10 m.
 - **A unit's place waits.** A side's fallen unit is replaced 5 s after its death counts
   (`BF_UNIT_RESPAWN`, `*bf-fallen*`), which is once its death clip has played (the traffic's
   `set-process-to-killed`): scenario 146 killed 3 guards at their cap, counted fallen within 5.5 s,
   and no guard of their side came down within 5 s. Since round 59 a side's 30 units make that wait
   show; at 100 a side the caps were rarely reached.
-- **The defenders hunt** (round 55, the author's wish: they stood around the artifact). Each
+- **The defenders hunt** (round 55, the author's wish: they stood around the objective). Each
   Freedom League unit marches at the Krimzon Guard unit nearest it, wherever it stands
   (`bf-city-hunt`, in place of the points' goals): the march routes by the point nearer that foe,
-  the artifact's or the Krimzon Guard's camp.
-- In scenario 146 (round 59), 125 Freedom League units came down within 90 m of the artifact and
+  the Oracle's or the Krimzon Guard's camp.
+- **The defenders defend it under attack** (round 63, the author's report: robotguards struck the
+  objective at its foot and the defenders, hunting elsewhere, hardly fired at them). While it is
+  under attack (a hit on it or its shield in the last 6 s, `*bf-artifact*` attacked, or a Krimzon
+  Guard unit within 40 m of it), three Freedom League units in four (by process id,
+  `bf-city-defender?`) take as their foe the Krimzon Guard unit nearest it (within 90 m once it was
+  hit, `bf-city-defend-update`, once a look), unless their own stands within 12 m of them
+  (`bf-city-defend-pull!`), and march at that unit (`bf-city-hunt`). Scenario 157 counted, each
+  second, the Freedom League units whose foe stood within 40 m of the Oracle, the player striking it,
+  in blocks of 10 s with the defense off and on (`*bf-defend-test-off*`): 314 off and 433 on over
+  20 s each (258 to 380 off, 335 to 482 on in five runs).
+- In scenario 146 (round 59), 125 Freedom League units came down within 90 m of the objective and
   121 Krimzon Guard units farther than 170 m from it in 120 s, none west of the field, each side 30
-  awake at most; 17 to 26 Freedom League units hunted over 60 m from the artifact, and the Krimzon
+  awake at most; 17 to 26 Freedom League units hunted over 60 m from the objective, and the Krimzon
   Guard never reached it (its 800 points kept). Scenario 143's numbers (round 57) are the stairs
   layout's, scenario 140's (rounds 54 and 55) the pass layout's.
 
@@ -691,7 +821,7 @@ Until round 53 Spargus had four control points (Market and Western Heights in `w
 and the Square in `wascitya`), and round 52 dropped every unit anywhere on the map (scenario 138). The
 menus' map is the START menu's map of Spargus (`make_minimaps.py`, bigmap id 23). The HUD's corner
 minimap shows nothing in Spargus. Since round 58 the maps of Spargus (menus and L3) and the minimap
-mark the artifact alone, no camp (`bf-draw-map-marks`, `bf-point-icons`), a camp only while the
+mark the objective alone, no camp (`bf-draw-map-marks`, `bf-point-icons`), a camp only while the
 class page picks it as the respawn point.
 
 ### 2.9 Menus are pages of the START menu
@@ -720,7 +850,9 @@ game ends the battle first (`game-info` `initialize!` wrapper, `bf-stop-now!`).
    Quit.
 2. **Setup.** The war zone, then the battle setup (`*bf-config*`): time limit, units per side,
    units at once and victory condition (neither in Spargus), special characters (Yes or No, Yes by
-   default), side. Next starts a new game
+   default: the Baron and Ashelin on the class page), AI champions (Yes or No, Yes by default, round
+   62: each side's champion coming once it lost a tenth of its units, `bf-boss-update`), side. Next
+   starts a new game
    at the zone's continue point.
 3. **Class and deployment.** The class page opens while the zone loads under it (phase `deploy`).
    `bf-caps-set!` sets the caps, the stock faction settings bring both armies, and Jak is respawned
@@ -747,11 +879,12 @@ game ends the battle first (`game-info` `initialize!` wrapper, `bf-stop-now!`).
 | `.../battlefront/battlefront-player.gc` | The class model (`bf-avatar`), its moves and weapons, the camera rig, the shield |
 | `.../battlefront/battlefront-baron.gc` | Baron Praxis: his controls, movement, sword, eco ball and shield; the champions of both sides |
 | `.../battlefront/battlefront-ashelin.gc` | Ashelin: her controls, jumps, side flips, kneel, kick, pistols and magazine, thrown grenade, and her thinking as the Freedom League's champion |
-| `.../battlefront/battlefront-artifact.gc` | Spargus's precursor artifact and the destruction of an objective |
+| `.../battlefront/battlefront-krew.gc` | Krew: his controls, shots, clone call, and his clones (round 64) |
+| `.../battlefront/battlefront-artifact.gc` | Spargus's objective, the Oracle, its shield, its defense's state, and the destruction of an objective |
 | `.../battlefront/battlefront.gc` | The director: phases, menus, points, HUD, deaths, respawns, the stock wrappers |
 | `.../battlefront/battlefront-havenj2-info.gc` | Reads the generated Jak 2 level's load info and map at compile time |
 | `.../battlefront/battlefront-spargus-info.gc` | Reads the generated Spargus level's load info at compile time |
-| `.../battlefront/battlefront-icons.gc`, `-minimaps.gc`, `-portraits.gc` | Generated pictures: HUD icons, Jak 3's city map, class portraits |
+| `.../battlefront/battlefront-icons.gc`, `-minimaps.gc`, `-portraits.gc` | Generated pictures: HUD icons, Jak 3's city map, class portraits (round 62: one 270 x 360 picture with its own palette a slot of the class page, from smoke scenario 151's 1920 x 1440 shots, `make_portraits.py`) |
 | `goal_src/jak3/levels/city/battlefront/battlefront-city.gc` | The city side (CWI): hatred, goals, marches, drops, posts, NaN sweep |
 | `goal_src/jak3/levels/city/battlefront/bf-transport.gc` | The troop transport (CWI) |
 | `goal_src/jak3/levels/bf-havenj2/` | The Jak 2 city level's code; the rest of the folder is generated by `task level-port` |
@@ -761,6 +894,8 @@ game ends the battle first (`game-info` `initialize!` wrapper, `bf-stop-now!`).
 | `custom_assets/jak3/ports/battlefront-havenj2/port.jsonc` | The Jak 2 city's level port manifest |
 | `custom_assets/jak3/ports/battlefront-spargus/port.jsonc` | Spargus's level port manifest |
 | `scripts/battlefront/` | The generators of the icons, maps and portraits, and of the Baron's and Ashelin's clips (`bf-baron-clips.glb`, `bf-ashelin-clips.glb`) |
+| `docs/classes/` | The players' page of each class |
+| `scripts/modding/mod_models.py` | The models made from the player's discs at install (the mod's copy: its `extra`, `blades`, `made_clips`, `background` keys are the mod's own) |
 | `scripts/level_port/`, `decompiler/level_extractor/`, `goalc/build_level/`, `tools/fr3_check.cpp` | The level port tooling of the mod Haven City: New Dawn, which builds Jak 2's city as a Jak 3 level |
 | `game/graphics/opengl_renderer/foreground/Shadow2.cpp` | A shadow that no longer fits the buffers is dropped instead of stopping the game |
 
@@ -834,6 +969,18 @@ Two constraints bound the memory:
 The Lisp wiki records how to measure the DMA buffer's use from a process
 ([jak3.md, Memory](../../../.agents/skills/goal-lisp/wiki/jak3.md)).
 
+**One city level after another.** Jak 2's city and Spargus are two levels, each with Jak 3's city
+code, loaded in turn in the same heap. Jak 3's borrow manager keeps two settings alive 1000 s after
+the city goes (`persist-with-delay`: `city-sound`, which names `*faction-sound-list*`, and
+`borrow-hold`, which names `*cty-borrow-manager-list*`, keyed by the manager itself), both lists in
+the level's heap. Jak 3 always reloads its own city at the same place, so they name the same data
+again; here the next city's sound update read the other level's data and crashed (a battle of
+Spargus after one of Jak 2's city, in `city-sound-expand-want-list`, then in the borrow manager's
+method 16). `ctywide-logout` (a MOD line) kills, for the Battlefront's levels, every persisted
+setting whose key or value lies in the level's heap. Scenario 156 (Jak 2's city, then Spargus) and
+158 (the other way) run. A collision query at NaN or kilometers off gets an empty cache instead of
+the stock fill (`bf-fill-for`), which read far outside the game's memory once in round 63's tests.
+
 ## 6. Build and test
 
 | Step | Command |
@@ -887,6 +1034,15 @@ The smoke tests drive the real menus with the pad in a retail boot:
 - **Quit the battle froze the game once** while the title loaded, after a long battle in Jak 2's
   city (a smoke run, 2026-11-16: no crash report, nothing printed after "Opening TITLE DGO"); not
   investigated.
+- **The Baron's yellow eco ball sounds like Jak 3's yellow gun**, not Jak 1's yellow eco
+  (`yellow-fire`, `yellow-buzz`, `yellow-explode`, asked in round 63): those are in Jak 1's level
+  sound banks (CITADEL, SNOW, OGRE...), whose sound names sit in a header that Jak 3's sound loader
+  does not read (it expects Jak 2 and Jak 3's banks). Playing them needs the Jak 1 disc at install
+  and a bank converter.
+- **Haven City has no crates nor fruit stands** to remove: Jak 2's (`crate`, `cty-fruit-stand`) are
+  actors, which the port leaves out. Scenario 158 counted every process of a battle there (none of
+  either) and looked at three of Jak 2's fruit stand places: only the markets' parasols and the
+  shops' shelves stand, part of the scenery.
 - **About 10 units go NaN** in the first minute of a battle and are put back to sleep; the cause is
   not found.
 - **Nothing is saved:** a battle ends with the session, and the ammo it uses is Jak's.
