@@ -93,7 +93,7 @@ LEVEL_HEAD = {"jk-walk-back", "jk-jump", "jk-crouch", "jk-crouch-idle", "jk-uncr
               "jk-roll", "jk-throw", "jk-punch", "jk-fire", "jk-land", "jk-flip-land"}
 HEAD_PITCH = -5.0   # degrees: her idle's (Jak's stance)
 BLEND = 0.25        # seconds: two chained animations fade into each other over this
-THROW_TIME = 1.35   # seconds: her throw (battlefront-ashelin.gc BF_ASH_THROW_TIME)
+THROW_TIME = 1.35   # seconds of keys: her throw (the game plays its 41 keys in 0.67 s, battlefront-ashelin.gc BF_ASH_THROW_TIME)
 # her fighter's guard (`guard_legs`, her throw and her pistol whip): her feet this far ahead and
 # behind her hips, her hips lowered this share of her leg (round 56: Jak's gun stance "too wide")
 BOX_STEP = 0.2

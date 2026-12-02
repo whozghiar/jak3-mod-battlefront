@@ -10,6 +10,8 @@
     "jak2/forestb": "FOB.DGO",
     "jak2/ldjakbrn": "LDJAKBRN.DGO",
     "jak2/ldjakbrn-pris": "LDJAKBRN.DGO",
+    "jak2/oracle": "ORACLE.DGO",
+    "jak2/casboss": "CAB.DGO",
     "jak3/ctypesa": "CTYPESA.DGO",
     "jak3/ctypesc": "CTYPESC.DGO",
     "jak3/desoasis": "DESOASIS.DGO"
@@ -86,6 +88,25 @@
       "blades": [{"joint": "sword", "base": [0.738, 1.857, 0.299], "tip": [0.452, 0.574, -1.465],
                   "flat": [0.282, -0.797, 0.534], "width": 0.2, "thickness": 0.045,
                   "material": "baron-brushedmetal-envmap"}]
+    },
+    // Krew, the Krimzon Guard's second special character (round 64, the author's wish): Jak 2's Krew of
+    // his boss fight in the castle (krew-lowres, his hover chair, its lamp his gun), his own 15 clips
+    // (battlefront-h.gc BF_KREW_CLIP_*); and his clone (krew-clone, its hologram textures, 10 clips),
+    // three of which his R2 calls. Baked into both war zones' levels (the ports' "custom_models"),
+    // built once by game.gp.
+    "bf-krew": {
+      "mesh": "jak2/casboss/krew-lowres-lod0.glb"
+    },
+    "bf-krew-clone": {
+      "mesh": "jak2/casboss/krew-clone-lod0.glb"
+    },
+    // The Oracle, the Freedom League's objective in Spargus (round 63, the author's wish: in place of
+    // the precursor artifact): Jak 2's oracle statue, one piece of the oracle level's background (the
+    // whole-oracle TIE), its feet's middle at the origin; baked into Spargus's level
+    // (custom_assets/jak3/ports/battlefront-spargus/port.jsonc "custom_models").
+    "bf-oracle": {
+      "background": "jak2/oracle/oracle-background.glb",
+      "node": "whole-oracle.mb"
     },
     // Ashelin, the Freedom League's special character (rounds 53 and 54): Jak 3's Ashelin (her model of
     // the oasis), her red (top, shoulder pad, buckle, shoe plates, Krimzon Guard badge) turned to the

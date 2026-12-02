@@ -382,6 +382,9 @@
 ;; Spargus's precursor artifact (round 54), defined further down
 (define-extern *bf-city-artifact-info* city-attacker-info)
 (define-extern bf-city-artifact-pull! (function mission-squad-control city-attacker-info vector none))
+;; the objective's defense (round 63), defined further down
+(define-extern bf-city-defend-update (function mission-squad-control none))
+(define-extern bf-city-defend-pull! (function mission-squad-control city-attacker-info vector none))
 (define-extern bf-city-boss-pull! (function mission-squad-control city-attacker-info city-attacker-info vector int none))
 (define-extern bf-city-set-foe! (function mission-squad-control city-attacker-info int none))
 
@@ -402,6 +405,8 @@
            (jak (-> ctrl target-attacker self-index))
            (here (-> *target* control trans))
            )
+      ;; the objective under attack or not (round 63)
+      (bf-city-defend-update ctrl)
       (dotimes (i (-> ctrl attackers length))
         (let ((info (-> ctrl attackers data i)))
           (when (and (logtest? (-> info flags) (city-attacker-info-flag cai0))
@@ -475,6 +480,8 @@
               (bf-city-boss-pull! ctrl info *bf-city-boss-info-ff* pos BF_TEAM_KG)
               ;; Spargus's precursor artifact (round 54): the Krimzon Guard's units near it attack it
               (bf-city-artifact-pull! ctrl info pos)
+              ;; ... and the Freedom League's defend it while it is under attack (round 63)
+              (bf-city-defend-pull! ctrl info pos)
               ;; a foe in sight now: the unit fights it, no march (`bf-march-plan`)
               (let ((nf (-> info enemy-index)))
                 (when (and (>= nf 0)
@@ -929,12 +936,115 @@
     )
   )
 
+;; Round 63 (the author's report: in Spargus the robotguards stood at the objective's foot to strike
+;; it and the Freedom League's units, hunting elsewhere, hardly fired at them): while the objective is
+;; under attack (a hit on it or its shield in the last BF_DEFEND_TIME, or a Krimzon Guard unit within
+;; BF_DEFEND_REACH of it), most of the Freedom League's units defend it, three in four by process id
+;; (`bf-city-defender?`): their foe becomes the Krimzon Guard unit nearest the objective
+;; (`bf-city-defend-pull!`), unless theirs stands within BF_DEFEND_KEEP of them, and they march at
+;; that unit (`bf-city-hunt`). Hit from farther, with none that near, they march to the objective and
+;; take the Krimzon Guard unit nearest it within BF_DEFEND_SEEK.
+(defconstant BF_DEFEND_TIME (seconds 6))
+(defconstant BF_DEFEND_REACH (meters 40))
+(defconstant BF_DEFEND_SEEK (meters 90))
+(defconstant BF_DEFEND_KEEP (meters 12))
+
+;; its state, `*bf-defend*`: battlefront-artifact.gc (GAME, read by the tests)
+
+(defun bf-city-defender? ((proc process))
+  "#t for a unit that defends the objective while it is under attack (round 63): three in four, by
+   process id. #f for none."
+  (and proc (nonzero? (logand (-> proc pid) 3)))
+  )
+
+(defun bf-city-defend-update ((ctrl mission-squad-control))
+  "Once a look (`bf-city-retarget`), in Spargus's destruction of an objective with the objective
+   standing: `*bf-defend*` active when it was hit in the last BF_DEFEND_TIME or a Krimzon Guard unit
+   stands within BF_DEFEND_REACH of it, its target the Krimzon Guard unit nearest it (within
+   BF_DEFEND_SEEK when it was hit, else BF_DEFEND_REACH), its pos that unit's place or the
+   objective's. Inactive otherwise."
+  (set! (-> *bf-defend* active) #f)
+  (set! (-> *bf-defend* target) -1)
+  (set! (-> *bf-defend* pulled) 0)
+  (when (and (bf-objective?) (handle->process (-> *bf-artifact* proc)) (< 0.0 (-> *bf-artifact* hp))
+             (not *bf-defend-test-off*)
+             )
+    (let* ((at (-> *bf* points BF_ARTIFACT_POINT pos))
+           (hit? (< (- (-> *display* game-clock frame-counter) (-> *bf-artifact* attacked)) BF_DEFEND_TIME))
+           (reach (if hit? BF_DEFEND_SEEK BF_DEFEND_REACH))
+           (best -1)
+           (best-d 0.0)
+           )
+      (vector-copy! (-> *bf-defend* pos) at)
+      (dotimes (k (-> ctrl attackers length))
+        (let ((a (-> ctrl attackers data k)))
+          (when (and (logtest? (-> a flags) (city-attacker-info-flag cai0))
+                     (= (bf-ctt-team (-> a self-type)) BF_TEAM_KG)
+                     (-> ctrl attacker-cache data k attackable?)
+                     )
+            (let ((d (vector-vector-xz-distance at (-> ctrl attacker-cache data k pos))))
+              (when (and (< d reach) (or (< best 0) (< d best-d)))
+                (set! best k)
+                (set! best-d d)
+                )
+              )
+            )
+          )
+        )
+      (when (or hit? (and (>= best 0) (< best-d BF_DEFEND_REACH)))
+        (set! (-> *bf-defend* active) #t)
+        (set! (-> *bf-defend* target) best)
+        (+! (-> *bf-defend* seen) 1)
+        (if (>= best 0)
+            (vector-copy! (-> *bf-defend* pos) (-> ctrl attacker-cache data best pos))
+            )
+        )
+      )
+    )
+  (none)
+  )
+
+(defun bf-city-defend-pull! ((ctrl mission-squad-control) (info city-attacker-info) (pos vector))
+  "Attacker INFO at POS, a unit of the Freedom League that defends the objective
+   (`bf-city-defender?`), turns onto the Krimzon Guard unit nearest the objective while it is under
+   attack (`*bf-defend*`), unless its own foe stands within BF_DEFEND_KEEP of it (round 63). The
+   objective itself (an attacker of the Freedom League) is left alone."
+  (let ((k (-> *bf-defend* target))
+        (me (handle->process (-> info proc)))
+        )
+    (when (and (-> *bf-defend* active)
+               (>= k 0)
+               (= (bf-ctt-team (-> info self-type)) BF_TEAM_FF)
+               (!= (-> info enemy-index) k)
+               me
+               (!= me (handle->process (-> *bf-artifact* proc)))
+               (bf-city-defender? me)
+               )
+      (let ((nf (-> info enemy-index)))
+        (when (or (< nf 0) (< BF_DEFEND_KEEP (vector-vector-xz-distance pos (-> ctrl attacker-cache data nf pos))))
+          (bf-city-set-foe! ctrl info k)
+          (+! (-> *bf-defend* pulled) 1)
+          )
+        )
+      )
+    )
+  (none)
+  )
+
 (defun bf-city-hunt ((proc process) (out vector))
   "Spargus's destruction of an objective (round 55, the author's wish: the Freedom League's units do
    not wait around the artifact, they hunt every Krimzon Guard unit): OUT, the place of the unit of
    the Krimzon Guard (or its player) nearest PROC (`*bf-unit-dots*`), else the Krimzon Guard's camp.
    Returns the point the march routes by, the one nearer OUT: the artifact's or the Krimzon Guard's
-   camp (both in wascitya since round 57). No side effect but OUT."
+   camp (both in wascitya since round 57). Round 63: with the objective under attack, its defenders
+   (`bf-city-defender?`) march at the Krimzon Guard unit nearest it instead (`*bf-defend*`). No side
+   effect but OUT."
+  ;; the objective under attack: its defenders march at the Krimzon Guard unit nearest it, or to it
+  ;; (round 63, `*bf-defend*`)
+  (when (and (-> *bf-defend* active) (bf-city-defender? proc))
+    (vector-copy! out (-> *bf-defend* pos))
+    (return BF_ARTIFACT_POINT)
+    )
   (let ((dots *bf-unit-dots*)
         (from (-> (the-as process-drawable proc) root trans))
         (best -1)
@@ -3101,6 +3211,34 @@
       )
     )
   (none)
+  )
+
+(defun bf-city-defenders-count ()
+  "For the tests (round 63): the Freedom League's units whose foe is a Krimzon Guard unit within
+   BF_DEFEND_REACH of Spargus's objective."
+  (let ((n 0))
+    (when (and (bf-city-controller?) (bf-objective?))
+      (let ((ctrl *cty-attack-controller*)
+            (at (-> *bf* points BF_ARTIFACT_POINT pos))
+            )
+        (dotimes (i (-> ctrl attackers length))
+          (let* ((a (-> ctrl attackers data i))
+                 (k (-> a enemy-index))
+                 )
+            (when (and (logtest? (-> a flags) (city-attacker-info-flag cai0))
+                       (= (bf-ctt-team (-> a self-type)) BF_TEAM_FF)
+                       (>= k 0)
+                       (= (bf-ctt-team (-> ctrl attackers data k self-type)) BF_TEAM_KG)
+                       (< (vector-vector-xz-distance at (-> ctrl attacker-cache data k pos)) BF_DEFEND_REACH)
+                       )
+              (+! n 1)
+              )
+            )
+          )
+        )
+      )
+    n
+    )
   )
 
 (defun bf-city-foes-of ((proc process))

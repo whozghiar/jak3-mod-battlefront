@@ -40,20 +40,25 @@
 (defconstant BF_BARON_RUN_GROUND (meters 8.41))
 (defconstant BF_BARON_WALK_GROUND (meters 1.91))
 (defconstant BF_BARON_WALK_YAW (degrees 27.6))
-;; His attacks play their clips BF_BARON_ATTACK_RATE times as fast, whole (round 44 cut them at a
-;; fixed length: only their wind-up showed): a clip's length and when its blow lands, at that rate
-(defconstant BF_BARON_ATTACK_RATE 1.3)
-;; how near a foe the champion slashes and spins (his blows strike with Jak's spin kick's hitbox since
-;; round 61, `bf-jak-spin-strike`: a crimson guard within about 3.7 m)
-(defconstant BF_BARON_SLASH_REACH (meters 3.2))
-(defconstant BF_BARON_SPIN_REACH (meters 3.4))
-(defconstant BF_BARON_SLASH_TIME (seconds 0.85)) ;; the overhead chop (1.1 s), it lands 0.57 s in
-(defconstant BF_BARON_SLASH_AT (seconds 0.44))
-(defconstant BF_BARON_SPIN_TIME (seconds 1.15)) ;; the spin (1.5 s), its two swings 0.55 s and 1.07 s in
-(defconstant BF_BARON_SPIN_AT (seconds 0.42))
-(defconstant BF_BARON_SPIN_AT2 (seconds 0.82))
-(defconstant BF_BARON_CAST_TIME (seconds 0.77)) ;; the cast, a diagonal cut (1 s, round 46), the ball out at its blow, 0.68 s in
-(defconstant BF_BARON_CAST_AT (seconds 0.52))
+;; His attacks play their clips faster than captured, whole (round 44 cut them at a fixed length: only
+;; their wind-up showed): a clip's length and when its blow lands, at its rate. Round 63 (the author's
+;; wish: "much too slow"): the cast and the plant BF_BARON_ATTACK_RATE times as fast (1.3 until then),
+;; the spins BF_BARON_SPIN_RATE times, the thrust as made (make_baron_clips.py: 0.6 s, its blade
+;; furthest 0.22 s in; an overhead chop of 0.85 s until then)
+(defconstant BF_BARON_ATTACK_RATE 1.8)
+(defconstant BF_BARON_SPIN_RATE 2.0)
+(defconstant BF_BARON_THRUST_RATE 1.0)
+;; how near a foe the champion thrusts and spins (his blows' reach, round 63: `bf-baron-thrust-strike`,
+;; `bf-baron-spin-strike`)
+(defconstant BF_BARON_SLASH_REACH (meters 4.0))
+(defconstant BF_BARON_SPIN_REACH (meters 3.6))
+(defconstant BF_BARON_SLASH_TIME (seconds 0.6)) ;; the thrust (round 63, Square)
+(defconstant BF_BARON_SLASH_AT (seconds 0.2))
+(defconstant BF_BARON_SPIN_TIME (seconds 0.75)) ;; the spin (1.5 s), its two swings 0.55 s and 1.07 s in, at 2 times
+(defconstant BF_BARON_SPIN_AT (seconds 0.28))
+(defconstant BF_BARON_SPIN_AT2 (seconds 0.54))
+(defconstant BF_BARON_CAST_TIME (seconds 0.56)) ;; the cast, a diagonal cut (1 s, round 46), the ball out at its blow, 0.68 s in, at 1.8 times
+(defconstant BF_BARON_CAST_AT (seconds 0.38))
 ;; His combos in the air (round 46), Square or Circle pressed in the air or with X: he jumps then.
 ;; X then Square: the plant, its clip (1.62 s) held at its sword raised overhead (0.35 s in,
 ;; BF_BARON_PLANT_HOLD of it) while he rises, then dives once past the top of his jump, then played
@@ -62,10 +67,10 @@
 ;; (BF_BARON_SPIN_AT, AT2).
 (defconstant BF_BARON_PLANT_HOLD 0.216)
 (defconstant BF_BARON_PLANT_DIVE (meters 14))     ;; his fall's speed as he starts the plant
-(defconstant BF_BARON_PLANT_AFTER (seconds 0.23)) ;; landed, the blade in the ground this much later
-(defconstant BF_BARON_PLANT_TIME (seconds 0.98))  ;; landed, the rest of the clip
+(defconstant BF_BARON_PLANT_AFTER (seconds 0.17)) ;; landed, the blade in the ground this much later (0.23 at 1.3 times)
+(defconstant BF_BARON_PLANT_TIME (seconds 0.71))  ;; landed, the rest of the clip (0.98 at 1.3 times)
 (defconstant BF_BARON_PLANT_REACH (meters 5))     ;; the blow's reach all around him
-(defconstant BF_BARON_AIRSPIN_TIME (seconds 0.89))
+(defconstant BF_BARON_AIRSPIN_TIME (seconds 0.57)) ;; the spin's first turn (1.15 s) at 2 times (0.89 at 1.3)
 (defconstant BF_BARON_AIRSPIN_FALL 0.3)           ;; his gravity's share while he spins in the air
 (defconstant BF_BARON_TURN_RATE 1.6)            ;; his 180 degree turn's clip (0.77 s) this fast
 (defconstant BF_BARON_TURN_TIME (seconds 0.48))
@@ -74,9 +79,10 @@
 (defconstant BF_BARON_SHIELD_REACH (meters 4))  ;; Light Jak's shield: the foes this close are thrown out
 (defconstant BF_BARON_FOLLOW (meters 3))        ;; Jak moved farther than this from him by the game (a respawn, a knock): he goes there
 
-(defconstant BF_DMG_BARON_SLASH 16.0)
-(defconstant BF_DMG_BARON_SPIN 14.0)
-(defconstant BF_DMG_BARON_PLANT 20.0)
+;; his blows' points (round 62's scale: 16, 14 and 20 until then)
+(defconstant BF_DMG_BARON_SLASH 20.0)
+(defconstant BF_DMG_BARON_SPIN 18.0)
+(defconstant BF_DMG_BARON_PLANT 25.0)
 
 ;; ---------------------------------------------------------------------------------------------
 ;; The champions (round 49: the Krimzon Guard's; round 53: the Freedom League's, Ashelin)
@@ -91,8 +97,10 @@
 ;; battlefront-city.gc `bf-city-boss-attacker!`), put where he stands each frame.
 (defconstant BF_BOSS_SHARE 10)            ;; % of a side's units lost before its champion comes (20 until round 58; earlier, the author's wish, round 59)
 (defconstant BF_BOSS_UNLIMITED 50)        ;; losses before he comes when the units are unlimited (100 until round 58)
-(defconstant BF_BOSS_HP 100.0)            ;; a champion's health on the 24 point scale, about four guards' (the author's wish, round 52; 480 in round 49), Ashelin's the same (round 53)
-(defconstant BF_BOSS_BARON_HP 300.0)      ;; Baron Praxis's, the Krimzon Guard's champion (round 58: at BF_BOSS_HP he fell to a few seconds of the player's fire, the author's "too vulnerable")
+;; A champion's health and armor are his class's (round 62, the author's table, battlefront-h.gc
+;; `*bf-class-hp*`, `*bf-class-armor*`): Ashelin 60 points and 2 of armor, Baron Praxis 80 and 3. The
+;; player's double damage (BF_PLAYER_DAMAGE) is not dealt to them. Until round 61: Ashelin 100 points
+;; of 24 a guard, the Baron 300 (round 58, the author's "too vulnerable" at 100), no armor.
 (defconstant BF_BOSS_SIGHT (meters 80))   ;; a foe this close is his; farther, he marches to a point
 (defconstant BF_BOSS_CLOSE (meters 2.6))  ;; he stops this close to his foe and strikes
 (defconstant BF_BOSS_CAST_MIN (meters 8)) ;; he throws his yellow eco ball at a foe this far
@@ -151,9 +159,15 @@
 (define *bf-boss-hps* (new 'static 'array float 2 0.0 0.0)) ;; each champion's health left, for the HUD
 
 (defun bf-boss-hp-max ((team int))
-  "Side TEAM's champion's full health on the 24 point scale: Baron Praxis's BF_BOSS_BARON_HP, Ashelin's
-   BF_BOSS_HP."
-  (if (= team BF_TEAM_KG) BF_BOSS_BARON_HP BF_BOSS_HP)
+  "Side TEAM's champion's full health: his class's (`*bf-class-hp*`), Baron Praxis's 80 points,
+   Ashelin's 60 (round 62)."
+  (-> *bf-class-hp* (if (= team BF_TEAM_KG) BF_CLASS_BARON BF_CLASS_ASHELIN))
+  )
+
+(defun bf-boss-armor ((team int))
+  "Side TEAM's champion's armor: his class's (`*bf-class-armor*`), Baron Praxis's 3, Ashelin's 2
+   (round 62)."
+  (-> *bf-class-armor* (if (= team BF_TEAM_KG) BF_CLASS_BARON BF_CLASS_ASHELIN))
   )
 (define *bf-boss-pos* (new 'static 'inline-array vector 2)) ;; and where each stands
 ;; For the tests: attacks on his body, [0] all, [1] from his own side, [2] repeated, [3] taken
@@ -580,13 +594,14 @@
   )
 
 (defmethod init-proj-settings! ((this bf-eco-ball))
-  "The guard-shot's settings, then the ball's: its particles, speed and life, the red gun 3's firing
-   sound (the Jak 3 banks have no yellow eco shot)."
+  "The guard-shot's settings, then the ball's: its particles, speed and life, the sound of Jak's
+   yellow gun firing (gun-yellow-shot.gc play-impact-sound, its yellow-shot-fir; round 62, the
+   author's wish: the yellow eco shot's; the red gun 3's until then)."
   ((method-of-type guard-shot init-proj-settings!) this)
   (set! (-> this part) (create-launch-control group-bf-yellow-eco-ball this))
   (set! (-> this max-speed) BF_ECO_BALL_SPEED)
   (set! (-> this timeout) BF_ECO_BALL_LIFE)
-  (sound-play "red3-fire")
+  (sound-play "yellow-shot-fir")
   (none)
   )
 
@@ -647,7 +662,13 @@
 ;; most every BF_HURT_GAP, so a crowd's fire cannot hold them in it (the hits between hurt, unplayed)
 (defconstant BF_HURT_GAP (seconds 1.5))
 (defconstant BF_ASH_HURT_TIME (seconds 0.45))   ;; her own hit clip (0.27 s), then held
-(defconstant BF_BARON_HURT_TIME (seconds 0.83)) ;; his hit clip (make_baron_clips.py "r45 hit")
+;; his hit clip, a recoil made by make_baron_clips.py (round 63, the author's wish: a reaction like
+;; Jak's; until then a capture's impact pose, 0.83 s, that hardly moved); and as Jak is, he is knocked
+;; back, BF_BARON_KNOCK_SPEED for BF_BARON_KNOCK_TIME (then slowed as he is: about 1.6 m), and he
+;; blinks while it runs, taking no hit (`bf-baron-update`)
+(defconstant BF_BARON_HURT_TIME (seconds 0.6))
+(defconstant BF_BARON_KNOCK_SPEED (meters 8))
+(defconstant BF_BARON_KNOCK_TIME (seconds 0.15))
 
 (defun bf-avatar-hurt! ((av bf-avatar))
   "An attack that would hurt AV (Ashelin or the Baron) lands: #t while its hit reaction runs (the
@@ -656,7 +677,7 @@
    BF_HURT_GAP ago. Any other class: #f."
   (let ((now (-> av clock frame-counter)))
     (cond
-      ((not (or (= (-> av class) BF_CLASS_ASHELIN) (= (-> av class) BF_CLASS_BARON)))
+      ((not (or (= (-> av class) BF_CLASS_ASHELIN) (= (-> av class) BF_CLASS_BARON) (= (-> av class) BF_CLASS_KREW)))
        #f
        )
       ((< now (-> av hurt-until))
@@ -665,7 +686,14 @@
       (else
         (when (< BF_HURT_GAP (- now (-> av hurt-time)))
           (set! (-> av hurt-time) now)
-          (set! (-> av hurt-until) (+ now (if (= (-> av class) BF_CLASS_BARON) BF_BARON_HURT_TIME BF_ASH_HURT_TIME)))
+          ;; Krew's (round 64): his knocked clip, 0.53 s
+          (set! (-> av hurt-until) (+ now (case (-> av class)
+                                            ((BF_CLASS_BARON) BF_BARON_HURT_TIME)
+                                            ((BF_CLASS_KREW) (seconds 0.55))
+                                            (else BF_ASH_HURT_TIME)
+                                            )
+                                      )
+                )
           (set! (-> av hurt-new?) #t)
           )
         #f
@@ -710,10 +738,11 @@
   out
   )
 
-(defun bf-boss-send-attack ((foe process) (body process) (damage float))
-  "The champion's blow on FOE: an attack of DAMAGE points on the 24 point scale from his body (its
+(defun bf-boss-send-attack ((foe process) (body process) (damage float) (pen penetrate) (mode symbol))
+  "The champion's blow on FOE: an attack of DAMAGE points from his body (its
    attacker, so the hit finds its side; `*bf-boss-attack*` carries the points while FOE takes it,
-   battlefront-h.gc `bf-attack-damage`), and the sound of a punch landing."
+   battlefront-h.gc `bf-attack-damage`), penetrating as PEN, of mode MODE (Jak's 'punch and 'spin
+   for his blows with Jak's hitboxes, round 62: the foe reacts as to Jak's). No sound: the caller's."
   (set! *bf-boss-attack* damage)
   (bf-hit-note! foe body)
   (let ((id (+ (-> *game-info* attack-id) 1))
@@ -730,15 +759,14 @@
                                                                            (damage damage)
                                                                            (vehicle-damage-factor 1.0)
                                                                            (vehicle-impulse-factor 1.0)
-                                                                           (mode 'generic)
-                                                                           (penetrate-using (penetrate generic-attack lunge))
+                                                                           (mode mode)
+                                                                           (penetrate-using pen)
                                                                            )
                                   )
                    )
           )
     (send-event-function foe msg)
     )
-  (sound-play "punch-hit")
   (none)
   )
 
@@ -807,9 +835,10 @@
                   ;; the champion's blows come from his body (round 49), the player's from Jak
                   (if (bf-boss? self)
                       (let ((body (handle->process (-> (the-as bf-boss self) body))))
-                        (if body
-                            (bf-boss-send-attack proc body damage)
-                            )
+                        (when body
+                          (bf-boss-send-attack proc body damage (penetrate generic-attack lunge) 'generic)
+                          (sound-play "punch-hit")
+                          )
                         )
                       (bf-melee-hit proc damage)
                       )
@@ -835,9 +864,10 @@
 (defconstant BF_JAK_PUNCH_RADIUS (meters 1.3))
 (defconstant BF_JAK_PUNCH_HEIGHT (meters 1.3))
 
-(defun bf-shape-touches? ((shape collide-shape) (at vector) (radius float))
+(defun bf-shape-touches? ((shape collide-shape) (at vector) (radius float) (contact vector))
   "Whether one of SHAPE's collision spheres (each one of its group, or its one sphere), taking part
-   in collisions, overlaps the sphere of RADIUS around AT."
+   in collisions, overlaps the sphere of RADIUS around AT; CONTACT (#f: none) gets where the two meet,
+   on the line between their middles (where Jak's hit sparks fly, round 62)."
   (let ((root (-> shape root-prim))
         (hit #f)
         )
@@ -846,47 +876,107 @@
         (let ((group (the-as collide-shape-prim-group root)))
           (dotimes (i (-> group num-children))
             (let ((prim (-> group child i)))
-              (if (and (nonzero? (-> prim prim-core collide-as))
-                       (< (vector-vector-distance (-> prim prim-core world-sphere) at) (+ radius (-> prim prim-core world-sphere w)))
-                       )
-                  (set! hit #t)
-                  )
+              (when (and (not hit)
+                         (nonzero? (-> prim prim-core collide-as))
+                         (< (vector-vector-distance (-> prim prim-core world-sphere) at) (+ radius (-> prim prim-core world-sphere w)))
+                         )
+                (set! hit #t)
+                (if contact
+                    (vector-lerp! contact at (-> prim prim-core world-sphere)
+                                  (/ radius (+ radius (-> prim prim-core world-sphere w))))
+                    )
+                )
               )
             )
           )
-        (set! hit (< (vector-vector-distance (-> root prim-core world-sphere) at) (+ radius (-> root prim-core world-sphere w))))
+        (when (< (vector-vector-distance (-> root prim-core world-sphere) at) (+ radius (-> root prim-core world-sphere w)))
+          (set! hit #t)
+          (if contact
+              (vector-lerp! contact at (-> root prim-core world-sphere) (/ radius (+ radius (-> root prim-core world-sphere w))))
+              )
+          )
+        )
+    (if (and hit contact)
+        (set! (-> contact w) 1.0)
         )
     hit
     )
   )
 
-(defbehavior bf-jak-strike bf-avatar ((at vector) (at2 vector) (radius float) (damage float))
+(defun bf-jak-hit-effect ((at vector) (mode symbol) (player? symbol))
+  "Jak's own hit landing (target-handler.gc target-send-attack, round 62, the author's wish: the
+   special characters' blows as Jak's on the foes): his spin's sparks and sound (MODE 'spin) or his
+   punch's (any other), at AT, and his pad's buzz for the player (PLAYER?)."
+  (vector-copy! (-> *launch-matrix* trans) at)
+  (cond
+    ((= mode 'spin)
+     (if (logtest? (-> group-spin-hit flags) (sp-group-flag sp13))
+         (part-tracker-spawn part-tracker-subsampler :to *entity-pool* :group group-spin-hit)
+         (part-tracker-spawn part-tracker :to *entity-pool* :group group-spin-hit)
+         )
+     (sound-play "spin-hit" :position at)
+     (if player?
+         (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 127 (seconds 0.2))
+         )
+     )
+    (else
+      (if (logtest? (-> group-punch-hit flags) (sp-group-flag sp13))
+          (part-tracker-spawn part-tracker-subsampler :to *entity-pool* :group group-punch-hit)
+          (part-tracker-spawn part-tracker :to *entity-pool* :group group-punch-hit)
+          )
+      (sound-play "punch-hit" :position at)
+      (if player?
+          (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 178 (seconds 0.1))
+          )
+      )
+    )
+  (none)
+  )
+
+;; For the tests: blows with Jak's hitbox (`bf-jak-strike`), [0] all, [1] foes found near, [2] struck
+(define *bf-jak-strikes* (new 'static 'array int32 3 0 0 0))
+
+(defbehavior bf-jak-strike bf-avatar ((at vector) (at2 vector) (radius float) (damage float) (mode symbol))
   "A blow with Jak's hitbox (round 61): every foe one of whose collision spheres overlaps the sphere
-   of RADIUS around AT, or around AT2 (#f: none), struck once for DAMAGE (`bf-shape-touches?`); from
-   the champion's body for a champion, else from Jak (`bf-melee-hit`), as `bf-baron-strike`.
-   Returns nothing."
+   of RADIUS around AT, or around AT2 (#f: none), struck once for DAMAGE (`bf-shape-touches?`), as
+   Jak's blow of MODE ('punch or 'spin) strikes (round 62: its mode and penetrate, Jak's (touch
+   punch) or (touch spin), so the foe reacts to it as to Jak's, and Jak's sparks, sound and buzz,
+   `bf-jak-hit-effect`); from the champion's body for a champion, else from Jak. Returns nothing."
   (let ((probe (vector-copy! (new 'stack-no-clear 'vector) at))
         (shapes (new 'stack-no-clear 'array 'collide-shape 64))
+        (contact (new 'stack-no-clear 'vector))
+        (pen (if (= mode 'spin) (penetrate touch spin) (penetrate touch punch)))
         )
     ;; the shapes near enough for one of their spheres to reach either sphere (the forearm's within
     ;; 2 m of AT, a robotguard's spheres within 4 m of its middle)
     (set! (-> probe w) (+ radius (meters 6)))
+    (+! (-> *bf-jak-strikes* 0) 1)
     (countdown (i (fill-actor-list-for-box *actor-hash* probe shapes 64))
       (let ((shape (as-type (-> shapes i) collide-shape)))
         (when shape
           (let ((proc (-> shape process)))
+            (if (and (bf-foe? proc (bf-baron-team)) (or (bf-boss? self) (!= proc *target*)))
+                (+! (-> *bf-jak-strikes* 1) 1)
+                )
             (when (and (bf-foe? proc (bf-baron-team))
                        (or (bf-boss? self) (!= proc *target*))
-                       (or (bf-shape-touches? shape at radius) (and at2 (bf-shape-touches? shape at2 radius)))
+                       (or (bf-shape-touches? shape at radius contact) (and at2 (bf-shape-touches? shape at2 radius contact)))
                        )
-              (if (bf-boss? self)
-                  (let ((body (handle->process (-> (the-as bf-boss self) body))))
-                    (if body
-                        (bf-boss-send-attack proc body damage)
-                        )
-                    )
-                  (bf-melee-hit proc damage)
+              (+! (-> *bf-jak-strikes* 2) 1)
+              (cond
+                ((bf-boss? self)
+                 (let ((body (handle->process (-> (the-as bf-boss self) body))))
+                   (when body
+                     (bf-boss-send-attack proc body damage pen mode)
+                     (bf-jak-hit-effect contact mode #f)
+                     )
+                   )
+                 )
+                (else
+                  (bf-send-attack-mode proc damage pen mode)
+                  (bf-jak-hit-effect contact mode #t)
                   )
+                )
               )
             )
           )
@@ -897,11 +987,49 @@
   )
 
 (defbehavior bf-jak-spin-strike bf-avatar ((damage float))
-  "A blow with Jak's spin kick's hitbox (`bf-jak-strike`): the sphere of BF_JAK_SPIN_RADIUS
-   BF_JAK_SPIN_HEIGHT above the feet, for DAMAGE. Returns nothing."
+  "A blow with Jak's spin kick's hitbox (`bf-jak-strike`, mode 'spin): the sphere of
+   BF_JAK_SPIN_RADIUS BF_JAK_SPIN_HEIGHT above the feet, for DAMAGE. Returns nothing."
   (let ((at (vector-copy! (new 'stack-no-clear 'vector) (-> self root trans))))
     (+! (-> at y) BF_JAK_SPIN_HEIGHT)
-    (bf-jak-strike at (the-as vector #f) BF_JAK_SPIN_RADIUS damage)
+    (bf-jak-strike at (the-as vector #f) BF_JAK_SPIN_RADIUS damage 'spin)
+    )
+  (none)
+  )
+
+;; His blows' reach (round 63, the author's wish: as Jak's blows reach what they touch, his to his
+;; sword's length; Jak's own spin kick sphere of 2.2 m until then, a third of his sword's sweep): his
+;; thrust strikes along his blade, two spheres of BF_BARON_THRUST_RADIUS BF_BARON_THRUST_NEAR and
+;; BF_BARON_THRUST_FAR ahead of him at BF_BARON_STRIKE_HEIGHT (0 to 4.4 m ahead); his spins a sphere of
+;; BF_BARON_SPIN_RADIUS around him. Jak's punch's and spin's effect on the foes (`bf-jak-strike`).
+(defconstant BF_BARON_THRUST_RADIUS (meters 1.5))
+(defconstant BF_BARON_THRUST_NEAR (meters 1.4))
+(defconstant BF_BARON_THRUST_FAR (meters 2.9))
+(defconstant BF_BARON_SPIN_RADIUS (meters 3.6))
+(defconstant BF_BARON_STRIKE_HEIGHT (meters 1.6))
+
+(defbehavior bf-baron-thrust-strike bf-avatar ((damage float))
+  "His thrust lands (round 63): the foes along his blade, ahead of him where he faces (yaw), struck
+   for DAMAGE as Jak's punch strikes (`bf-jak-strike`, mode 'punch). Returns nothing."
+  (let ((ahead (new 'stack-no-clear 'vector))
+        (at (new 'stack-no-clear 'vector))
+        (at2 (new 'stack-no-clear 'vector))
+        )
+    (set-vector! ahead (sin (-> self yaw)) 0.0 (cos (-> self yaw)) 1.0)
+    (vector+float*! at (-> self root trans) ahead BF_BARON_THRUST_NEAR)
+    (+! (-> at y) BF_BARON_STRIKE_HEIGHT)
+    (vector+float*! at2 (-> self root trans) ahead BF_BARON_THRUST_FAR)
+    (+! (-> at2 y) BF_BARON_STRIKE_HEIGHT)
+    (bf-jak-strike at at2 BF_BARON_THRUST_RADIUS damage 'punch)
+    )
+  (none)
+  )
+
+(defbehavior bf-baron-spin-strike bf-avatar ((damage float))
+  "A swing of his spin (round 63): the foes within BF_BARON_SPIN_RADIUS of his chest's height, struck
+   for DAMAGE as Jak's spin kick strikes (`bf-jak-strike`, mode 'spin). Returns nothing."
+  (let ((at (vector-copy! (new 'stack-no-clear 'vector) (-> self root trans))))
+    (+! (-> at y) BF_BARON_STRIKE_HEIGHT)
+    (bf-jak-strike at (the-as vector #f) BF_BARON_SPIN_RADIUS damage 'spin)
     )
   (none)
   )
@@ -1013,9 +1141,10 @@
 
 (defbehavior bf-baron-shield bf-avatar ((want symbol))
   "L2 held (WANT): a white barrier around him for Light Jak's (the robotguard's shield sphere,
-   `bf-shield-raise!`, white for him), no hit going through (`*bf*` shield?, battlefront.gc
-   target-attacked); the foes inside it thrown out four times a second (an explosion's push, a
-   point of damage). Released: the shield goes. Light Jak's own shield (lightjak-shield) cannot
+   `bf-shield-raise!`, white for him), his armor BF_ARMOR_BARON_GUARD meanwhile (`*bf*` guard?,
+   battlefront-h.gc `bf-player-armor`; round 62, the author's wish: until then no hit went
+   through); the foes inside it thrown out four times a second (an explosion's push, a point of
+   damage). Released: the shield goes. Light Jak's own shield (lightjak-shield) cannot
    be drawn here: its model, element 548 of Jak's art group, is loaded only with some of Jak 3's
    levels, and in Jak 2's city it went to process-drawable-art-error (seen in game)."
   (cond
@@ -1350,6 +1479,9 @@
           (set! (-> self turn-until) 0)
           (set! busy? #t)
           (set! turning? #f)
+          ;; knocked back, away from where he faces (round 63, as Jak is)
+          (set! (-> root transv x) (* (- BF_BARON_KNOCK_SPEED) (sin (-> self yaw))))
+          (set! (-> root transv z) (* (- BF_BARON_KNOCK_SPEED) (cos (-> self yaw))))
           )
         ;; his gauge, his guard
         (set! (-> self boost) (fmin 1.0 (+ (-> self boost) (/ dt BF_BARON_ECO_REFILL))))
@@ -1439,10 +1571,11 @@
                       )
               (set! (-> self melee-step) (+ step 1))
               (case clip
-                ;; his sword strikes with Jak's spin kick's hitbox (round 61, the author's wish;
-                ;; before, a cone ahead for the slash, a ring of 3.4 m for the spins)
-                ((BF_BARON_CLIP_SLASH) (bf-jak-spin-strike BF_DMG_BARON_SLASH))
-                ((BF_BARON_CLIP_SPIN BF_BARON_CLIP_AIRSPIN) (bf-jak-spin-strike BF_DMG_BARON_SPIN))
+                ;; his sword strikes as Jak's blows strike, along his blade (round 63; Jak's spin
+                ;; kick's hitbox in rounds 61 and 62; before, a cone ahead for the slash, a ring of
+                ;; 3.4 m for the spins)
+                ((BF_BARON_CLIP_SLASH) (bf-baron-thrust-strike BF_DMG_BARON_SLASH))
+                ((BF_BARON_CLIP_SPIN BF_BARON_CLIP_AIRSPIN) (bf-baron-spin-strike BF_DMG_BARON_SPIN))
                 ((BF_BARON_CLIP_PLANT) (bf-baron-plant-blow))
                 ((BF_BARON_CLIP_CAST) (bf-baron-cast))
                 )
@@ -1480,7 +1613,13 @@
             )
           ;; speed up or slow down toward the stick's, a few frames; a combo in the air keeps the
           ;; jump's way
-          (let* ((keep? (and busy? (not ground?)))
+          (let* ((keep? (or (and busy? (not ground?))
+                            ;; his knock back after a hit (round 63)
+                            (and busy? (= (-> self stab-clip) BF_BARON_CLIP_HIT)
+                                 (not (time-elapsed? (-> self melee-time) BF_BARON_KNOCK_TIME))
+                                 )
+                            )
+                        )
                  (want (vector-float*! (new 'stack-no-clear 'vector) stick top))
                  (dv (vector-! (new 'stack-no-clear 'vector) want (-> root transv)))
                  (most (* dt (if (< (vector-xz-length (-> root transv)) (vector-xz-length want)) BF_BARON_ACCEL BF_BARON_DECEL)))
@@ -1534,6 +1673,25 @@
             )
         ;; his sword's aura (round 46)
         (bf-baron-aura)
+        ;; hit (round 63): he blinks as Jak does after a hit, hidden a twentieth of a second in two,
+        ;; while his hit reaction runs (and no hit hurts him); his own hiding alone undone after
+        (let ((tick (-> self clock frame-counter)))
+          (cond
+            ((< tick (-> self hurt-until))
+             (let ((hide? (logtest? (/ tick (seconds 0.05)) 1)))
+               (if hide?
+                   (logior! (-> self draw status) (draw-control-status no-draw))
+                   (logclear! (-> self draw status) (draw-control-status no-draw))
+                   )
+               (set! (-> self blink?) hide?)
+               )
+             )
+            ((-> self blink?)
+             (logclear! (-> self draw status) (draw-control-status no-draw))
+             (set! (-> self blink?) #f)
+             )
+            )
+          )
         ;; Jak where he stands, still: the camera, the units' aim and the hits taken are his. The
         ;; champion's body instead (round 49)
         (cond
@@ -1576,8 +1734,8 @@
   "A frame of his clip (the avatar's code, after `bf-baron-pick-anim` chose it): his run and walk
    loop as fast as his feet cover the ground he covers (the clip's ground a second at rate 1,
    BF_BARON_RUN_GROUND and BF_BARON_WALK_GROUND: no sliding), his idle at its own pace; his attacks
-   and his turn about play once, faster (BF_BARON_ATTACK_RATE, BF_BARON_TURN_RATE), his jump and his
-   guard once, held at their end."
+   and his turn about play once, faster (BF_BARON_THRUST_RATE, BF_BARON_SPIN_RATE, BF_BARON_ATTACK_RATE,
+   BF_BARON_TURN_RATE), his jump, his guard and his hit once, held at their end."
   (let ((speed (vector-xz-length (-> (the-as collide-shape-moving (-> self root)) transv)))
         (anim (-> self anim))
         )
@@ -1594,7 +1752,14 @@
       ((= anim BF_BARON_CLIP_TURN)
        (ja :num! (seek! max BF_BARON_TURN_RATE))
        )
-      ((or (= anim BF_BARON_CLIP_SLASH) (= anim BF_BARON_CLIP_SPIN) (= anim BF_BARON_CLIP_CAST) (= anim BF_BARON_CLIP_AIRSPIN))
+      ;; round 63: each attack at its own rate
+      ((= anim BF_BARON_CLIP_SLASH)
+       (ja :num! (seek! max BF_BARON_THRUST_RATE))
+       )
+      ((or (= anim BF_BARON_CLIP_SPIN) (= anim BF_BARON_CLIP_AIRSPIN))
+       (ja :num! (seek! max BF_BARON_SPIN_RATE))
+       )
+      ((= anim BF_BARON_CLIP_CAST)
        (ja :num! (seek! max BF_BARON_ATTACK_RATE))
        )
       ((= anim BF_BARON_CLIP_PLANT)
@@ -1639,8 +1804,8 @@
 (defbehavior bf-boss-body-hit bf-boss-body ((proc process) (info attack-info))
   "An attack on the champion's body from PROC (a shot, a blast, a unit's blow, the player): once per
    attack, unless its attacker (`find-offending-process-focusable`) is of his own side, its points on
-   the 24 point scale (`bf-attack-damage`, 4 for an attack the battle does not know; the player's
-   BF_PLAYER_DAMAGE times) off his health. At none left: dead, the player's kill if his, and the
+   the battle's (`bf-attack-damage`, 4 for an attack the battle does not know), less his armor
+   (`bf-boss-armor`, round 62; the player's BF_PLAYER_DAMAGE times until then), off his health. At none left: dead, the player's kill if his, and the
    champion told ('boss-die). Returns #t for a hit taken."
   (+! (-> *bf-boss-hits* 0) 1)
   (if (= (-> info id) (-> self last-id))
@@ -1665,9 +1830,8 @@
         (if (< dmg 0.0)
             (set! dmg 4.0)
             )
-        (if (= owner *target*)
-            (set! dmg (* BF_PLAYER_DAMAGE dmg))
-            )
+        ;; less his armor (round 62); the player's double damage not for him
+        (set! dmg (bf-armored dmg (bf-boss-armor (-> self team))))
         (set! (-> self hp) (- (-> self hp) dmg))
         (set! (-> *bf-boss-hps* (-> self team)) (fmax 0.0 (-> self hp)))
         (when (>= 0.0 (-> self hp))
@@ -2143,8 +2307,9 @@
 (defun bf-boss-update ()
   "Every frame of a battle (battlefront.gc `bf-director-update`): once a side has lost `bf-boss-need`
    units, its champion comes, once a battle (`*bf-boss-done*`, cleared while its losses are under
-   that: a new battle), when his model is loaded: Baron Praxis for the Krimzon Guard (round 49),
-   Ashelin for the Freedom League (round 53). They go with the battle."
+   that: a new battle), when his model is loaded and the setup lets them in (`*bf-config*`
+   ai-special, round 62): Baron Praxis for the Krimzon Guard (round 49), Ashelin for the Freedom
+   League (round 53). They go with the battle."
   (let ((need (bf-boss-need)))
     (dotimes (team 2)
       (let ((lost (-> *bf* losses team))
@@ -2155,6 +2320,8 @@
             )
         (when (and (bf-fighting?) *target* (zero? (-> *bf-boss-done* team)) (<= need lost)
                    (not (handle->process (-> *bf-boss-ref* champ team)))
+                   ;; the setup's special characters led by the AI (round 62, the author's wish)
+                   (nonzero? (-> *bf-config* ai-special))
                    )
           (let ((sg (bf-class-skel class)))
             (when sg

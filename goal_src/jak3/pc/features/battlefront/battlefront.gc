@@ -115,22 +115,11 @@
 
 (define *bf-request* BF_REQ_NONE)
 
-;; The configuration page's choices (round 29, the author's wish), kept from one battle to the next.
-(deftype bf-config (structure)
-  ((minutes  int32)   ;; time limit, 0 for none (`*bf-time-choices*`)
-   (units    int32)   ;; units per side, 50 to 1000 by 50, then 0: unlimited (round 44)
-   (at-once  int32)   ;; units on the street at once in the whole city, both sides, 60 to 200 by 20, 200 by default, half a side (`bf-caps-set!`; round 45: rounds 41 to 44 counted a side, 30 to 200)
-   (victory  int32)   ;; BF_WIN_POINTS or BF_WIN_UNITS
-   (special  int32)   ;; 1: the special characters can be picked on the class page (Baron Praxis, round 45; 1 by default since round 60), 0: not
-   (team-a   int32)   ;; the player's side, the top panel
-   (team-b   int32)   ;; the other side, the bottom panel: never the same
-   )
-  )
-
-(define *bf-config* (new 'static 'bf-config :minutes 0 :units 500 :at-once 200 :victory 0 :special 1 :team-a 1 :team-b 0))
+;; The configuration page's choices: `*bf-config*` (battlefront-h.gc since round 62, which the
+;; champions' code reads).
 (define *bf-time-choices* (new 'static 'array int32 6 0 5 10 15 20 30))
-(defconstant BF_CONFIG_COUNT 8) ;; the configuration page's rows: 5 settings, 2 sides, Next
-(defconstant BF_CONFIG_SETTINGS 5)
+(defconstant BF_CONFIG_COUNT 9) ;; the configuration page's rows: 6 settings, 2 sides, Next (5 settings until round 62)
+(defconstant BF_CONFIG_SETTINGS 6)
 ;; Set once the debug boot opened the title page (`cpad-get-data`).
 (define *bf-boot-menu?* #f)
 (define *bf-text* (new 'global 'string 256 (the-as string #f)))
@@ -542,10 +531,12 @@
    (round 44), a special character: on the page only with the setup's special characters on
    (`*bf-config*` special, round 45, the author's wish). Ashelin is the Freedom League's (round 53),
    on its page the same way."
-  (if (nonzero? (-> *bf-config* special))
-      5
-      4
-      )
+  (cond
+    ((zero? (-> *bf-config* special)) 4)
+    ;; the Krimzon Guard's second, Krew (round 64)
+    ((= (-> *bf* team) BF_TEAM_KG) 6)
+    (else 5)
+    )
   )
 
 (defun bf-respawn-page? ()
@@ -891,35 +882,31 @@
   )
 
 (defun bf-draw-portrait ((class int) (x float) (y float) (w float) (h float))
-  "CLASS's picture (battlefront-portraits.gc, made by scripts/battlefront/make_portraits.py) into
-   BUF, centered in the box X, Y, W, H as large as it fits, its proportions kept on the display
-   (`bf-x-squeeze`): the round 30 class page shows it in place of a turning model (the author's
-   wish: no model to load). Uploaded as the war zone's map is (`bf-draw-zone-minimap`, the same
-   texture place), in a texture bucket of its own after the map's and the page's (an upload in the
-   page's text bucket stopped the game: its renderer takes no PC texture upload), then one sprite
-   of its cell, its background transparent."
-  (let ((k (-> *bf-portrait-cell* class)))
-    (when (>= k 0)
+  "CLASS's picture (battlefront-portraits.gc, made by scripts/battlefront/make_portraits.py; CLASS
+   a slot of the class page, side x 4 + row, Ashelin 9, Krew 10) into BUF, centered in the box X, Y, W, H as
+   large as it fits, its proportions kept on the display (`bf-x-squeeze`): the round 30 class page
+   shows it in place of a turning model (the author's wish: no model to load). Its texture and its
+   own palette (round 62: one of each a picture, 270 x 360; one 512 x 128 texture of 51 x 93 cells
+   until then) uploaded as the war zone's map is (`bf-draw-zone-minimap`, the same texture place),
+   in a texture bucket of its own after the map's and the page's (an upload in the page's text
+   bucket stopped the game: its renderer takes no PC texture upload), then one sprite of it, its
+   background transparent."
+  (let ((k class))
+    (when (and (>= k 0) (< k BF_PORTRAIT_COUNT))
      (with-dma-buffer-add-bucket ((buf (-> (current-frame) global-buf)) (bucket-id tex-hud-pris2))
       (let* ((ph (fmin h (/ (* w BF_PORTRAIT_H) (* BF_PORTRAIT_W (bf-x-squeeze)))))
              (pw (* ph (/ (the float BF_PORTRAIT_W) (the float BF_PORTRAIT_H)) (bf-x-squeeze)))
              (x0 (+ x (* 0.5 (- w pw))))
              (y0 (+ y (* 0.5 (- h ph))))
-             (u0 (* k BF_PORTRAIT_W))
+             (texels (&+ (the-as pointer (&-> *bf-portrait-texels* 0)) (* k BF_PORTRAIT_W BF_PORTRAIT_H)))
+             (clut (&+ (the-as pointer (&-> *bf-portrait-clut* 0)) (* k 1024)))
              )
         (dma-buffer-add-gs-set buf
                                (test-1 (new 'static 'gs-test :ate #x1 :afail #x3 :zte #x1 :ztst (gs-ztest always)))
                                (alpha-1 (new 'static 'gs-alpha :b #x1 :d #x1))
                                (clamp-1 (new 'static 'gs-clamp :wms (gs-tex-wrap-mode clamp) :wmt (gs-tex-wrap-mode clamp)))
                                )
-        (pc-upload-map-texture buf
-                               (the-as pointer (&-> *bf-portrait-texels* 0))
-                               (the-as pointer (&-> *bf-portrait-clut* 0))
-                               BF_PORTRAIT_TEX_W
-                               BF_PORTRAIT_TEX_H
-                               8
-                               0
-                               )
+        (pc-upload-map-texture buf texels clut BF_PORTRAIT_W BF_PORTRAIT_H 8 0)
         (dma-buffer-add-gs-set buf
                                (tex0-1 (the-as gs-tex0 (-> *bf-portrait-tex0* 0)))
                                (tex1-1 (new 'static 'gs-tex1 :mmag #x1 :mmin #x1))
@@ -929,9 +916,9 @@
           (set! (-> p 0 quad) (-> *bigmap* sprite-tmpl dma-vif quad))
           (set! (-> p 1 quad) (-> *bigmap* sprite-tmpl quad 1))
           (set-vector! (-> p 2) 128 128 128 128)
-          (set-vector! (-> p 3) (* 16 u0) 0 0 0)
+          (set-vector! (-> p 3) 0 0 0 0)
           (set-vector! (-> p 4) (* (+ (the int x0) 1792) 16) (* (+ (the int y0) 1840) 16) #xfffff0 0)
-          (set-vector! (-> p 5) (* 16 (+ u0 BF_PORTRAIT_W)) (* 16 BF_PORTRAIT_H) 0 0)
+          (set-vector! (-> p 5) (* 16 BF_PORTRAIT_W) (* 16 BF_PORTRAIT_H) 0 0)
           (set-vector! (-> p 6) (* (+ (the int (+ x0 pw)) 1792) 16) (* (+ (the int (+ y0 ph)) 1840) 16) #xfffff0 0)
           )
         (&+! (-> buf base) 112)
@@ -1270,8 +1257,8 @@
       ((not av) -1.0)
       ((or (= class BF_CLASS_BLUE_JETPACK) (= class BF_CLASS_RED_JETPACK)) (-> av fuel))
       ((= class BF_CLASS_SPYDROID) (-> av boost))
-      ;; the Baron's yellow eco (round 44, battlefront-baron.gc)
-      ((= class BF_CLASS_BARON) (-> av boost))
+      ;; the Baron's yellow eco (round 44, battlefront-baron.gc), Krew's clones (round 64)
+      ((or (= class BF_CLASS_BARON) (= class BF_CLASS_KREW)) (-> av boost))
       ((= class BF_CLASS_ROBOGUARD)
        (let ((since (the float (- (-> av clock frame-counter) (-> av shield-time)))))
          (cond
@@ -1390,6 +1377,10 @@
               ((BF_CLASS_BARON)
                ;; the Baron's yellow eco (round 44)
                (set-vector! (-> hud sprites 1 color) (the int (* 128.0 pulse)) (the int (* 112.0 pulse)) (the int (* 8.0 pulse)) 128)
+               )
+              ((BF_CLASS_KREW)
+               ;; Krew's clones, the hologram's green (round 64)
+               (set-vector! (-> hud sprites 1 color) (the int (* 24.0 pulse)) (the int (* 128.0 pulse)) (the int (* 48.0 pulse)) 128)
                )
               (else
                 (set-vector! (-> hud sprites 1 color) (the int (* 128.0 pulse)) (the int (* 16.0 pulse)) (the int (* 16.0 pulse)) 128)
@@ -1780,30 +1771,65 @@
              (method-of-type collide-shape find-overlapping-shapes)
              )
 
-(defun bf-fill-for ((fill (function collide-cache collide-query none)) (cache collide-cache) (q collide-query))
+;; Round 63: a query placed at NaN or kilometers off (a unit gone to NaN, round 32) made the stock fill
+;; read far outside the game's memory (an access violation in collide-cache method 18, from a guard's
+;; line of sight during a Spargus battle): such a query gets an empty cache, counted here.
+(defconstant BF_SANE_COORD (meters 20000))
+(define *bf-fill-skips* 0)
+
+(defun bf-sane-vec? ((v vector))
+  "#t when V's x, y and z are numbers (not NaN nor infinite: `bf-nan?`, by their bits, a float
+   compare takes a NaN as equal and less) within BF_SANE_COORD of the origin."
+  (and (not (bf-nan? (-> v x))) (not (bf-nan? (-> v y))) (not (bf-nan? (-> v z)))
+       (< (fabs (-> v x)) BF_SANE_COORD) (< (fabs (-> v y)) BF_SANE_COORD) (< (fabs (-> v z)) BF_SANE_COORD)
+       )
+  )
+
+(defun bf-fill-for ((fill (function collide-cache collide-query none)) (cache collide-cache) (q collide-query) (line? symbol))
   "Fill CACHE for query Q with the stock FILL: during a fight, the units of Jak's side out of a
    fill for him (`bf-cache-drop-allies!`), Jak out of a fill for one of them (his root prim's
-   collide-as cleared for the call)."
-  (let ((mover (the-as process (-> q ignore-process0))))
-    (cond
-      ((not (and *target* mover (bf-fighting?)))
-       (fill cache q)
-       )
-      ((= mover *target*)
-       (fill cache q)
-       (bf-cache-drop-allies! cache)
-       )
-      ((bf-ally-near? mover)
-       (let* ((prim (-> *target* control root-prim))
-              (as (-> prim prim-core collide-as))
+   collide-as cleared for the call). A query of LINE? (a line and a sphere: its start, move and
+   radius) or of a box (its bounds) at NaN or kilometers off gets an empty cache (round 63)."
+  (cond
+    ((not (if line?
+              (and (bf-sane-vec? (-> q start-pos)) (bf-sane-vec? (-> q move-dist))
+                   (not (bf-nan? (-> q radius))) (< (fabs (-> q radius)) BF_SANE_COORD)
+                   )
+              (and (bf-sane-vec? (-> q bbox min)) (bf-sane-vec? (-> q bbox max)))
               )
-         (set! (-> prim prim-core collide-as) (collide-spec))
-         (fill cache q)
-         (set! (-> prim prim-core collide-as) as)
+          )
+     (set! (-> cache num-tris) 0)
+     (set! (-> cache num-prims) 0)
+     (+! *bf-fill-skips* 1)
+     (if (= *bf-fill-skips* 1)
+         (format 0 "battlefront: a collision query at NaN or far off skipped (~A)~%"
+                 (if (-> q ignore-process0) (-> q ignore-process0 type symbol) 'none)
+                 )
          )
-       )
-      (else
-        (fill cache q)
+     )
+    (else
+      (let ((mover (the-as process (-> q ignore-process0))))
+        (cond
+          ((not (and *target* mover (bf-fighting?)))
+           (fill cache q)
+           )
+          ((= mover *target*)
+           (fill cache q)
+           (bf-cache-drop-allies! cache)
+           )
+          ((bf-ally-near? mover)
+           (let* ((prim (-> *target* control root-prim))
+                  (as (-> prim prim-core collide-as))
+                  )
+             (set! (-> prim prim-core collide-as) (collide-spec))
+             (fill cache q)
+             (set! (-> prim prim-core collide-as) as)
+             )
+           )
+          (else
+            (fill cache q)
+            )
+          )
         )
       )
     )
@@ -1813,14 +1839,14 @@
 (defmethod fill-using-bounding-box ((this collide-cache) (arg0 collide-query))
   "The stock fill (collide-cache.gc), Jak and the units of his side kept apart during a fight
    (`bf-fill-for`)."
-  (bf-fill-for *bf-stock-fill-box* this arg0)
+  (bf-fill-for *bf-stock-fill-box* this arg0 #f)
   (none)
   )
 
 (defmethod fill-using-line-sphere ((this collide-cache) (arg0 collide-query))
   "The stock fill (collide-cache.gc), Jak and the units of his side kept apart during a fight
    (`bf-fill-for`)."
-  (bf-fill-for *bf-stock-fill-line* this arg0)
+  (bf-fill-for *bf-stock-fill-line* this arg0 #t)
   (none)
   )
 
@@ -2281,15 +2307,26 @@
   )
 
 
+;; A point's letter in its disc (`bf-draw-point-mark`, `bf-draw-capture-icon`): where the text is
+;; drawn from the disc's middle, in twentieths of the disc's radius (the font's scale is a twentieth
+;; of it): its centered text starts at its top edge, its glyph off its middle. Measured on the
+;; capture icon's 1920 x 1440 screenshots (round 62, scenario 152): with 3.75 and -11.75 (until then)
+;; the white of the letters M and L sat 0.8 unit right of the disc's middle and 1 unit below it (the
+;; author saw it off the middle); now on it, its drop shadow (down and right) a little more taken in.
+(defconstant BF_LETTER_DX 2.3)
+(defconstant BF_LETTER_DY -13.5)
+
 (defun bf-draw-capture-icon ((buf dma-buffer) (x float) (y float) (r float) (i int))
   "Control point I's capture icon, centered on (X, Y), radius R (round 44, the author's wish, in place
    of the percent): the radar's mark of the point (`bf-draw-point-mark`: glow, ring, disc, letter),
    its disc grey and filled clockwise from the top in a side's color as far as the capture goes
    (`bf-point-fill`). While the point is contested (`bf-point-contested?`) the fill holds and the
-   whole icon blinks."
+   whole icon blinks. In a battle of the destruction of an objective (Spargus), where no point is
+   taken: a blue disc, no letter (round 62, the author's wish)."
   (let* ((pt (-> *bf* points i))
-         (frac (bf-point-fill pt))
-         (team *bf-fill-team*)
+         (objective? (bf-objective?))
+         (frac (if objective? 1.0 (bf-point-fill pt)))
+         (team (if objective? BF_TEAM_FF *bf-fill-team*))
          (k (if (and (bf-point-contested? pt) (logtest? (/ (-> *display* real-clock frame-counter) (seconds 0.25)) 1)) 0.25 1.0))
          (s (* 0.05 r))
          )
@@ -2312,7 +2349,9 @@
       ((BF_TEAM_FF) (bf-draw-pie buf x y r frac (bf-rgba-k (static-rgba 40 120 255 128) k)))
       ((BF_TEAM_KG) (bf-draw-pie buf x y r frac (bf-rgba-k (static-rgba 235 30 30 128) k)))
       )
-    (bf-draw-text buf (bf-point-letter i) (+ x (* 3.75 s)) (- y (* 11.75 s)) s (font-color white) #t)
+    (if (not objective?)
+        (bf-draw-text buf (bf-point-letter i) (+ x (* BF_LETTER_DX s)) (+ y (* BF_LETTER_DY s)) s (font-color white) #t)
+        )
     )
   (none)
   )
@@ -2506,22 +2545,41 @@
 (defun bf-draw-artifact-bar ((buf dma-buffer))
   "Top left, into BUF, during a battle of the destruction of an objective (Spargus, round 54): the
    precursor artifact's name and health (battlefront-artifact.gc `*bf-artifact*` of BF_ARTIFACT_HP),
-   a small blue bar in a dark track, under the units alive (`bf-draw-alive`). Round 57, the author's
-   wish: much smaller than rounds 54 to 56's, 220 units wide at the top middle."
+   a small blue bar in a dark track, under the units alive (`bf-draw-alive`), its health left in
+   percent written in it (round 62, the author's wish). While its shield holds, the bar is the
+   shield's (of BF_ARTIFACT_SHIELD_HP), black as the shield, its percent after Shield. Round 57, the
+   author's wish: much smaller than rounds 54 to 56's, 220 units wide at the top middle."
   (when (and (bf-objective?) (handle->process (-> *bf-artifact* proc)))
-    (let* ((w 90.0)
+    (let* ((w 100.0)
            (x0 14.0)
-           (y 48.0)
-           (h 4.0)
-           (fill (* w (fmax 0.0 (fmin 1.0 (/ (-> *bf-artifact* hp) BF_ARTIFACT_HP)))))
+           (y 47.0)
+           (h 11.0)
+           (shield? (< 0.0 (-> *bf-artifact* shield-hp)))
+           (share (fmax 0.0 (fmin 1.0 (if shield?
+                                          (/ (-> *bf-artifact* shield-hp) BF_ARTIFACT_SHIELD_HP)
+                                          (/ (-> *bf-artifact* hp) BF_ARTIFACT_HP)
+                                          )
+                                  )
+                        )
+                  )
+           (fill (* w share))
            )
-      (bf-draw-text buf (bf-tr "Precursor artifact" "Artefact précurseur") x0 (- y 10.0) 0.32 (bf-team-color BF_TEAM_FF) #f)
+      (bf-draw-text buf (bf-tr "Oracle" "Oracle") x0 (- y 10.0) 0.32 (bf-team-color BF_TEAM_FF) #f)
       (bf-draw-quad buf (+ x0 -2.0) (+ y -2.0) (+ x0 w 2.0) (+ y -2.0) (+ x0 w 2.0) (+ y h 2.0) (+ x0 -2.0) (+ y h 2.0)
-                    (static-rgba 20 24 34 100)
+                    (if shield? (static-rgba 70 50 90 100) (static-rgba 20 24 34 100))
                     )
       (if (< 0.5 fill)
-          (bf-draw-quad buf x0 y (+ x0 fill) y (+ x0 fill) (+ y h) x0 (+ y h) (static-rgba 45 110 245 128))
+          (bf-draw-quad buf x0 y (+ x0 fill) y (+ x0 fill) (+ y h) x0 (+ y h)
+                        (if shield? (static-rgba 8 4 14 128) (static-rgba 45 110 245 128))
+                        )
           )
+      ;; its percent, in the middle of the bar (rounded up: 1 % until none is left)
+      (clear *bf-text*)
+      (if shield?
+          (format *bf-text* (bf-tr "Shield ~D %" "Bouclier ~D %") (the int (ceil (* 100.0 share))))
+          (format *bf-text* "~D %" (the int (ceil (* 100.0 share))))
+          )
+      (bf-draw-text buf *bf-text* (+ x0 (* 0.5 w)) (+ y -0.5) 0.3 (font-color white) #t)
       )
     )
   (none)
@@ -2652,6 +2710,7 @@
         (set! (-> *bf* weapon) BF_WEAPON_RIFLE)
         (set! (-> *bf* redraw?) #f)
         (set! (-> *bf* shield?) #f)
+        (set! (-> *bf* guard?) #f)
         (set! (-> *bf* drop-count) 0)
         (set! (-> *bf* winner) BF_TEAM_NONE)
         (set! (-> *bf* kills) 0)
@@ -2906,7 +2965,7 @@
         )
       )
     (if letter
-        (bf-draw-text buf letter (+ x (* 3.75 s)) (- y (* 11.75 s)) s (font-color white) #t)
+        (bf-draw-text buf letter (+ x (* BF_LETTER_DX s)) (+ y (* BF_LETTER_DY s)) s (font-color white) #t)
         )
     )
   (none)
@@ -3425,6 +3484,12 @@
   ;; 49, the author's wish; L3 and the right stick before): read into `*bf-zoom-stick*`, then taken
   ;; from Jak (or the Baron), who stands while the camera zooms
   (when (zero? (-> pad number))
+    ;; the left stick's push, before anything takes it (round 64: a guard's shot on the move)
+    (let ((dx (- (the float (-> pad leftx)) 128.0))
+          (dy (- (the float (-> pad lefty)) 128.0))
+          )
+      (set! *bf-stick-push* (fmin 1.0 (/ (sqrtf (+ (* dx dx) (* dy dy))) 127.0)))
+      )
     (set! *bf-zoom-stick* 0.0)
     (when (and (bf-fighting?) (not *popup-menu-open*) (logtest? (-> pad button0) (pad-buttons r3)))
       (set! *bf-zoom-stick* (/ (- 128.0 (the float (-> pad lefty))) 127.0))
@@ -4054,8 +4119,9 @@
 (defun bf-config-change ((row int) (step int))
   "Left (STEP -1) or Right (1) on row ROW of the configuration page (`*bf-config*`): the time limit
    through `*bf-time-choices*`, the units per side by 50 from 50 to 1000 then unlimited, the units at once in
-   the whole city by 20 from 60 to 200, the victory condition, the special characters (yes or no, round 45), the
-   player's side or the other, each changing both (two sides never the same)."
+   the whole city by 20 from 60 to 200, the victory condition, the special characters to play (yes or no,
+   round 45) and those the game plays (yes or no, round 62), the player's side or the other, each
+   changing both (two sides never the same)."
   (let ((c *bf-config*))
     (case row
       ((0)
@@ -4086,7 +4152,10 @@
       ((4)
        (set! (-> c special) (- 1 (-> c special)))
        )
-      ((5 6)
+      ((5)
+       (set! (-> c ai-special) (- 1 (-> c ai-special)))
+       )
+      ((6 7)
        (set! (-> c team-a) (- 1 (-> c team-a)))
        (set! (-> c team-b) (- 1 (-> c team-a)))
        )
@@ -4118,7 +4187,8 @@
       ((2) (format *bf-text* "~D" (-> c at-once)))
       ((3) (format *bf-text* (if (= (-> c victory) BF_WIN_POINTS) (bf-tr "Control points" "Contrôle des points") (bf-tr "Units wiped out" "Unités anéanties"))))
       ((4) (format *bf-text* (if (nonzero? (-> c special)) (bf-tr "Yes" "Oui") (bf-tr "No" "Non"))))
-      ((5) (format *bf-text* "~S" (bf-team-name (-> c team-a))))
+      ((5) (format *bf-text* (if (nonzero? (-> c ai-special)) (bf-tr "Yes" "Oui") (bf-tr "No" "Non"))))
+      ((6) (format *bf-text* "~S" (bf-team-name (-> c team-a))))
       (else (format *bf-text* "~S" (bf-team-name (-> c team-b))))
       )
     *bf-text*
@@ -4294,7 +4364,9 @@
                      )
                     ((2) (bf-tr "Units at once in the city" "Unités simultanées en ville"))
                     ((3) (bf-tr "Victory" "Condition de victoire"))
-                    (else (bf-tr "Special characters" "Personnages spéciaux"))
+                    ;; short: a long name is drawn smaller to fit the column (round 62's first, unreadable)
+                    ((4) (bf-tr "Special characters" "Personnages spéciaux"))
+                    (else (bf-tr "AI champions" "Champions de l'IA"))
                     )
                   (+ lx 6.0) y 0.34 (font-color font-color-32) #f (+ lw -12.0)
                   )
@@ -4664,8 +4736,13 @@
       )
     ;; the class page's picture, in its own bucket (`bf-draw-portrait`)
     (if (= (-> self page) BF_PAGE_CLASS)
-        ;; the page's slot: side times 4 plus row, Ashelin (the Freedom League's row 4) slot 9
-        (bf-draw-portrait (if (and (= (-> self pick-team) BF_TEAM_FF) (= (-> self pick-class) 4)) 9 (+ (* (-> self pick-team) 4) (-> self pick-class)))
+        ;; the page's slot: side times 4 plus row, Ashelin (the Freedom League's row 4) slot 9,
+        ;; Krew (the Krimzon Guard's row 5, round 64) slot 10
+        (bf-draw-portrait (cond
+                            ((and (= (-> self pick-team) BF_TEAM_FF) (= (-> self pick-class) 4)) 9)
+                            ((and (= (-> self pick-team) BF_TEAM_KG) (= (-> self pick-class) 5)) 10)
+                            (else (+ (* (-> self pick-team) 4) (-> self pick-class)))
+                            )
                           (+ (bf-fx BF_CLASS_HOLE_X0) 3.0)
                           (+ (bf-fy BF_CLASS_HOLE_Y0) 3.0)
                           (+ (* (- BF_CLASS_HOLE_X1 BF_CLASS_HOLE_X0) (-> *bf-frame* w)) -6.0)
@@ -5442,8 +5519,9 @@
         ((BF_CLASS_SPYDROID)
          (sound-play "spydroid-jabber" :position (-> *target* control trans))
          )
-        ((BF_CLASS_ASHELIN)
-         ;; none: her own cries are in Spargus's banks, the guards' voice is a man's (round 53)
+        ((BF_CLASS_ASHELIN BF_CLASS_KREW)
+         ;; none: her own cries are in Spargus's banks, the guards' voice is a man's (round 53);
+         ;; Krew's are in Jak 2's (round 64)
          0
          )
         (else
@@ -5600,11 +5678,11 @@
              (method-of-type fact-info-target pickup-collectable!)
              )
 
-(defconstant BF_HEALTH_PACK 3.0) ;; points of the 24 point scale a health pickup gives back in a fight
+(defconstant BF_HEALTH_PACK 4.0) ;; points a health pickup gives back in a fight (3 of 24 until round 62)
 
 (defmethod pickup-collectable! ((this fact-info-target) (pickup pickup-type) (amount float) (pickup-handle handle))
   "Every pickup Jak takes (game-info.gc). During a fight, with a class, a health pickup gives back
-   BF_HEALTH_PACK points of the 24 point scale (the author's wish, round 29; the stock pack, 2 of
+   BF_HEALTH_PACK points (the author's wish, round 29; the stock pack, 2 of
    the ring's 8 segments, was 6), no more than the class's full health (`bf-class-health`); blue
    eco fills the spider's sprint gauge (round 44). The rest: the stock step."
   (cond
@@ -5659,9 +5737,9 @@
                                      )
   "Every attack on the player goes through here. During a fight with the class model up: an attack
    from the player's own side is ignored (no damage, no hit reaction: returns #f); any other takes
-   its points on the battle's 24 point scale (battlefront-h.gc `bf-attack-damage`, from its sender
-   and its attacker) off Jak's health, his whole bar standing for 24 points (`bf-class-health`),
-   and kills when it leaves less than one segment of the ring;
+   its points (battlefront-h.gc `bf-attack-damage`, from its sender and its attacker), less the
+   class's armor (`bf-player-armor`, round 62), off Jak's health, his whole bar standing for the
+   class's points (`bf-class-health`), and kills when it leaves less than one segment of the ring;
    one the battle does not know keeps its own damage (Jak's health-single-inc when it names none).
    While the robotguard's shield is up, Jak's shield level stops every attack, shot, blast or blow
    (set for each attack, then the stock handler runs). Ashelin and the Baron react to a hit and take
@@ -5699,7 +5777,8 @@
            (set! ignore? #t)
            )
           ((<= 0.0 dmg)
-           (let ((hp (bf-class-points (-> *bf* class) dmg)))
+           ;; less the class's armor (round 62, battlefront-h.gc `bf-player-armor`)
+           (let ((hp (bf-class-points (-> *bf* class) (bf-armored dmg (bf-player-armor)))))
              ;; the health ring lights (the int health) segments: a hit that leaves less than one
              ;; shows an empty ring, and took one more hit to die (the author's play). It kills.
              (if (< (- (-> self fact health) hp) 1.0)
@@ -6029,7 +6108,7 @@
   (remove-setting! 'string-max-length)
   (remove-setting! 'string-min-height)
   (remove-setting! 'string-max-height)
-  ;; the class's full health on the battle's 24 point scale (the spider robot half Jak's bar)
+  ;; the class's full health: Jak's whole bar, whatever the class's points (`bf-class-health`)
   (set! (-> self fact health) (bf-class-health (-> *bf* class)))
   (bf-refill-ammo)
   (bf-spectate-end!)

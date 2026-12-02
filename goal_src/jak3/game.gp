@@ -103,6 +103,8 @@
 (hash-table-set! *file-entry-map* "bf-ashelin-ag.go" #f)
 (hash-table-set! *file-entry-map* "bf-robot-blue-ag.go" #f)
 (hash-table-set! *file-entry-map* "bf-spider-blue-ag.go" #f)
+(hash-table-set! *file-entry-map* "bf-krew-ag.go" #f)
+(hash-table-set! *file-entry-map* "bf-krew-clone-ag.go" #f)
 
 (cgo-file "game.gd" '("$OUT/obj/gcommon.o" "$OUT/obj/gstate.o" "$OUT/obj/gstring.o" "$OUT/obj/gkernel.o"))
 
@@ -478,6 +480,10 @@
 ;; (they play the stock art groups' clips)
 (build-actor "bf-robot-blue" :framerate 15.0)
 (build-actor "bf-spider-blue" :framerate 15.0)
+;; Krew and his clone (round 64): Jak 2's, his own clips (15 frames a second as ripped), listed in
+;; both war zones' levels (bf-havenj2.gd, bf-spargus.gd: their ports' "custom_models", "build": false)
+(build-actor "bf-krew" :framerate 15.0)
+(build-actor "bf-krew-clone" :framerate 15.0)
 
 ;;;;;;;;;;;;;;;;;;;;;
 ;; ANIMATIONS

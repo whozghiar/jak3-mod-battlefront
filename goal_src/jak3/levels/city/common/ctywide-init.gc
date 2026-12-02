@@ -118,6 +118,27 @@
   )
 
 (defun ctywide-logout ((arg0 level))
+  ;; MOD battlefront -- the borrow manager's settings persist 1000 s and name lists in this level's
+  ;; heap (city-sound: *faction-sound-list*; borrow-hold: *cty-borrow-manager-list*, keyed by the
+  ;; manager itself): a Battlefront city level, another layout loaded in its place next, leaves no
+  ;; setting of its heap behind, or the next city's updates read garbage (round 63: a Spargus battle
+  ;; after one of Jak 2's city crashed in city-sound-expand-want-list, then in the borrow manager)
+  (if (or (= (-> arg0 name) 'bf-havenj2) (= (-> arg0 name) 'bf-spargus))
+      (kill-matching
+        (-> *setting-control* engine-pers)
+        (lambda ((eng engine-pers) (c connection-pers) (lo object) (hi object))
+          (let ((k (the-as uint (-> c key)))
+                (v (the-as uint (-> c param 1)))
+                )
+            (or (and (>= k (the-as uint lo)) (< k (the-as uint hi)))
+                (and (>= v (the-as uint lo)) (< v (the-as uint hi)))
+                )
+            )
+          )
+        (-> arg0 heap base)
+        (-> arg0 heap top-base)
+        )
+      )
   (set! *traffic-engine* #f)
   (set! *ff-squad-control* #f)
   (set! *kg-squad-control* #f)

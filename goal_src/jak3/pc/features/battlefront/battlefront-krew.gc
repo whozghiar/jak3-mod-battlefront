@@ -1,0 +1,584 @@
+;;-*-Lisp-*-
+(in-package goal)
+
+;; name: battlefront-krew.gc
+;; name in dgo: battlefront-krew
+;; dgos: GAME
+
+;; Krew, the Krimzon Guard's second special character (round 64, the author's wish), as he fights in
+;; Jak 2's castle: Jak 2's Krew of his boss fight (krew-lowres, on his hover chair, its lamp his gun)
+;; and his clones (krew-clone, holograms), made from the player's Jak 2 disc at install
+;; (custom_assets/jak3/models/models.jsonc "bf-krew", "bf-krew-clone") and baked into both war zones'
+;; levels (their ports' "custom_models"; built once by game.gp). A class of the class page (Krimzon
+;; Guard, row 5, with the setup's special characters on), played by the player only: no champion.
+;;
+;; He moves himself as the Baron does (battlefront-baron.gc `bf-baron-step`: his own collision and
+;; probes, Jak hidden where he stands), floating on his chair: no jump. Left stick: he glides there,
+;; facing where the camera looks (he aims at the crosshair), his clip by the way he glides (ahead, to
+;; his left, to his right). R1 held: his chair's lamp fires a shot every BF_KREW_FIRE_GAP at the
+;; crosshair (a guard-shot, `bf-krew-fire`). R2, his green gauge full: he calls three clones
+;; (`bf-krew-call-clones`), his gauge empty again, full in BF_KREW_CLONE_REFILL (30 s). A clone
+;; (`bf-krew-clone`) appears as in Jak 2 (its birth clip), then for BF_KREW_CLONE_LIFE glides at the
+;; Freedom League's unit nearest it within BF_KREW_CLONE_SIGHT and fires at it; it is a Krimzon Guard
+;; unit in the attack controller (the blue units hate it and shoot it), BF_KREW_CLONE_HP points.
+;; His clips: battlefront-h.gc order, BF_KREW_CLIP_* below.
+
+;; bf-krew-ag's clips (the rip's own, from 2: mod_models.py keeps their order)
+(defconstant BF_KREW_CLIP_IDLE 2)
+(defconstant BF_KREW_CLIP_RUN 5)          ;; gliding ahead
+(defconstant BF_KREW_CLIP_RUN_LEFT 6)     ;; gliding to his left
+(defconstant BF_KREW_CLIP_RUN_RIGHT 7)    ;; gliding to his right
+(defconstant BF_KREW_CLIP_KNOCKED 9)      ;; hit
+(defconstant BF_KREW_CLIP_DEATH_SPIN 12)  ;; his death: his chair spins (0.8 s)
+(defconstant BF_KREW_CLIP_DEATH_LAND 13)  ;; then falls (3 s)
+(defconstant BF_KREW_CLIP_CLONE 14)       ;; activate-clone (1 s)
+(defconstant BF_KREW_CLIP_FIRE 15)        ;; fire-straight (0.47 s)
+;; bf-krew-clone-ag's clips
+(defconstant BF_KREW_CLONE_CLIP_IDLE 2)
+(defconstant BF_KREW_CLONE_CLIP_RUN 5)
+(defconstant BF_KREW_CLONE_CLIP_BIRTH 11)
+
+(defconstant BF_KREW_RUN (meters 10))        ;; his glide, stick pushed all the way
+(defconstant BF_KREW_ACCEL (meters 40))      ;; how fast he speeds up (a second)
+(defconstant BF_KREW_DECEL (meters 50))      ;; and slows down
+(defconstant BF_KREW_YAW_RATE (degrees 540)) ;; how fast he turns to the camera's way (a second)
+(defconstant BF_KREW_GUN_NODE 33)            ;; his chair's lamp, lightEnd (the rip's joint 32): his shots leave it
+(defconstant BF_KREW_FIRE_GAP (seconds 0.3)) ;; between two shots, R1 held
+(defconstant BF_KREW_FIRE_SHOW (seconds 0.3)) ;; his firing clip shows this long after a shot
+(defconstant BF_KREW_CLONE_TIME (seconds 1)) ;; his call's clip (activate-clone), still
+(defconstant BF_KREW_CLONE_AT (seconds 0.5)) ;; the clones appear this far into it
+(defconstant BF_KREW_CLONE_REFILL 30.0)      ;; seconds his empty clone gauge takes to fill (the author's wish)
+(defconstant BF_KREW_CLONES 3)               ;; clones a call brings (the author's wish)
+(defconstant BF_KREW_CLONE_LIFE (seconds 20)) ;; a clone's life
+(defconstant BF_KREW_CLONE_HP 20.0)          ;; a clone's points (two rifle shots)
+(defconstant BF_KREW_CLONE_RUN (meters 9))   ;; a clone's glide
+(defconstant BF_KREW_CLONE_SIGHT (meters 45)) ;; it goes for a Freedom League unit this near
+(defconstant BF_KREW_CLONE_KEEP (meters 10)) ;; and stops this far from it
+(defconstant BF_KREW_CLONE_FIRE_GAP (seconds 1.2)) ;; between two of its shots
+(defconstant BF_KREW_HURT_TIME (seconds 0.55)) ;; his hit clip (knocked, 0.53 s)
+(defconstant BF_KREW_KNOCK_SPEED (meters 8)) ;; knocked back after a hit, as the Baron (`bf-baron-update`)
+(defconstant BF_KREW_KNOCK_TIME (seconds 0.15))
+
+;; their art groups (build-actor: the skeleton, a merc placeholder, then the rip's clips)
+(def-art-elt bf-krew-ag bf-krew-lod0-jg 0)
+(def-art-elt bf-krew-ag bf-krew-lod0-mg 1)
+(def-art-elt bf-krew-ag bf-krew-idle-ja 2)
+(def-art-elt bf-krew-clone-ag bf-krew-clone-lod0-jg 0)
+(def-art-elt bf-krew-clone-ag bf-krew-clone-lod0-mg 1)
+(def-art-elt bf-krew-clone-ag bf-krew-clone-idle-ja 2)
+
+(defskelgroup skel-bf-krew bf-krew bf-krew-lod0-jg bf-krew-idle-ja
+              ((bf-krew-lod0-mg (meters 999999)))
+              :bounds (static-spherem 0 2 0 4)
+              :origin-joint-index 3
+              )
+
+(define-extern bf-ground-under (function vector float))
+(define-extern bf-city-boss-attacker! (function process structure int structure))
+
+;; For the tests: the clones of the last call, and the calls so far.
+(deftype bf-krew-ref (structure)
+  ((clone  handle 3)
+   (calls  int32)
+   (shots  int32)  ;; shots of the clones
+   (hits   int32)  ;; hits taken by the clones
+   )
+  )
+
+(define *bf-krew* (new 'static 'bf-krew-ref))
+(dotimes (i 3)
+  (set! (-> *bf-krew* clone i) (the-as handle #f))
+  )
+
+;; ---------------------------------------------------------------------------------------------
+;; His clones
+;; ---------------------------------------------------------------------------------------------
+
+(defskelgroup skel-bf-krew-clone bf-krew-clone bf-krew-clone-lod0-jg bf-krew-clone-idle-ja
+              ((bf-krew-clone-lod0-mg (meters 999999)))
+              :bounds (static-spherem 0 2 0 4)
+              :origin-joint-index 3
+              )
+
+(deftype bf-krew-clone (process-focusable)
+  "One of Krew's clones (round 64): a hologram of him that appears beside him, then glides at the
+   Freedom League's unit nearest it and fires at it until its life or its points run out."
+  ((hp         float)
+   (attacker   structure)  ;; its city-attacker-info, #f for none
+   (last-id    uint32)     ;; the last attack taken: an attack hits once
+   (born       time-frame)
+   (fire-time  time-frame)
+   (yaw        float)
+   (foe        vector :inline) ;; where its foe stands, w 0 for none
+   (anim       int32)
+   )
+  (:state-methods
+    born
+    fight
+    die
+    )
+  )
+
+(defmethod deactivate ((this bf-krew-clone))
+  "A clone going: its place in the attack controller given back first, so no unit keeps a foe that
+   is gone."
+  (when (-> this attacker)
+    (bf-city-boss-attacker! this (-> this attacker) BF_TEAM_KG)
+    (set! (-> this attacker) #f)
+    )
+  (call-parent-method this)
+  (none)
+  )
+
+(defbehavior bf-krew-clone-hit bf-krew-clone ((proc process) (info attack-info))
+  "An attack on the clone from PROC: once per attack, from an attacker of the Freedom League, its
+   points (`bf-attack-damage`, 4 for an attack the battle does not know) off its own; at none left
+   it goes (`die`). Returns #t for a hit taken."
+  (when (and (< 0.0 (-> self hp)) (!= (-> info id) (-> self last-id)))
+    (set! (-> self last-id) (-> info id))
+    (let* ((owner (find-offending-process-focusable proc info))
+           (dmg (bf-attack-damage proc owner))
+           )
+      (when (and owner (= (bf-unit-team owner) BF_TEAM_FF))
+        (if (< dmg 0.0)
+            (set! dmg 4.0)
+            )
+        (if (= owner *target*)
+            (set! dmg (* BF_PLAYER_DAMAGE dmg))
+            )
+        (set! (-> self hp) (- (-> self hp) dmg))
+        (+! (-> *bf-krew* hits) 1)
+        (if (>= 0.0 (-> self hp))
+            (go-virtual die)
+            )
+        #t
+        )
+      )
+    )
+  )
+
+(defbehavior bf-krew-clone-look bf-krew-clone ()
+  "Its foe: the Freedom League's unit nearest it within BF_KREW_CLONE_SIGHT (`*bf-unit-dots*`), its
+   place into `foe` (w 1), w 0 for none."
+  (let ((dots *bf-unit-dots*)
+        (best -1)
+        (best-d BF_KREW_CLONE_SIGHT)
+        )
+    (dotimes (d (-> dots count))
+      (when (= (-> dots team d) BF_TEAM_FF)
+        (let ((dist (vector-vector-xz-distance (-> dots pos d) (-> self root trans))))
+          (when (< dist best-d)
+            (set! best d)
+            (set! best-d dist)
+            )
+          )
+        )
+      )
+    (cond
+      ((>= best 0)
+       (vector-copy! (-> self foe) (-> dots pos best))
+       (set! (-> self foe w) 1.0)
+       )
+      (else
+        (set! (-> self foe w) 0.0)
+        )
+      )
+    )
+  (none)
+  )
+
+(defbehavior bf-krew-clone-move bf-krew-clone ((dt float))
+  "A frame of its glide: toward its foe until BF_KREW_CLONE_KEEP from it (none: it stays), stopped by
+   walls (`bf-baron-probe` from 1.2 m up), on the ground under it (`bf-ground-under`, probed from 3 m
+   over its feet), facing its foe. Returns nothing; `anim` its clip, running or idle."
+  (let ((root (-> self root))
+        (move (new 'stack-no-clear 'vector))
+        (moved? #f)
+        )
+    (when (< 0.0 (-> self foe w))
+      (vector-! move (-> self foe) (-> root trans))
+      (set! (-> move y) 0.0)
+      (let ((dist (vector-length move)))
+        (when (< (meters 0.5) dist)
+          (set! (-> self yaw) (atan (-> move x) (-> move z)))
+          )
+        (when (< BF_KREW_CLONE_KEEP dist)
+          (vector-normalize! move (fmin (* BF_KREW_CLONE_RUN dt) (- dist BF_KREW_CLONE_KEEP)))
+          (let ((from (vector-copy! (new 'stack-no-clear 'vector) (-> root trans))))
+            (+! (-> from y) (meters 1.2))
+            (let ((t (bf-baron-probe from move (meters 0.6))))
+              (vector+float*! (-> root trans) (-> root trans) move (fmax 0.0 (- t 0.02)))
+              )
+            )
+          (set! moved? #t)
+          )
+        )
+      )
+    (let ((probe (vector-copy! (new 'stack-no-clear 'vector) (-> root trans))))
+      (+! (-> probe y) (meters 3))
+      (let ((ground (bf-ground-under probe)))
+        (if (< (fabs (- ground (+ (-> probe y) (meters -3)))) (meters 3))
+            (set! (-> root trans y) ground)
+            )
+        )
+      )
+    (quaternion-axis-angle! (-> root quat) 0.0 1.0 0.0 (-> self yaw))
+    (set! (-> self anim) (if moved? BF_KREW_CLONE_CLIP_RUN BF_KREW_CLONE_CLIP_IDLE))
+    )
+  (none)
+  )
+
+(defbehavior bf-krew-clone-fire bf-krew-clone ()
+  "Its shot at its foe, every BF_KREW_CLONE_FIRE_GAP while it has one: a guard-shot from its
+   chair's lamp (BF_KREW_GUN_NODE), its owner the clone (red, its damage `bf-shot-damage`'s)."
+  (when (and (< 0.0 (-> self foe w)) (time-elapsed? (-> self fire-time) BF_KREW_CLONE_FIRE_GAP))
+    (set-time! (-> self fire-time))
+    (let ((from (bf-joint-pos self BF_KREW_GUN_NODE (new 'stack-no-clear 'vector)))
+          (to (vector-copy! (new 'stack-no-clear 'vector) (-> self foe)))
+          )
+      (+! (-> to y) (meters 1.2))
+      (spawn-guard-projectile self from to BF_SHOT_SPEED (the-as vector #f))
+      (+! (-> *bf-krew* shots) 1)
+      )
+    )
+  (none)
+  )
+
+(defstate born (bf-krew-clone)
+  :virtual #t
+  :event (behavior ((proc process) (argc int) (message symbol) (block event-message-block))
+    (case message
+      (('attack)
+       (bf-krew-clone-hit proc (the-as attack-info (-> block param 1)))
+       )
+      )
+    )
+  :code (behavior ()
+    "Its birth, as in Jak 2 (krew-clone-birth), then the fight."
+    (ja-no-eval :group! (-> self draw art-group data BF_KREW_CLONE_CLIP_BIRTH) :num! (seek!) :frame-num 0.0)
+    (until (ja-done? 0)
+      (suspend)
+      (ja :num! (seek!))
+      )
+    (go-virtual fight)
+    )
+  :post ja-post
+  )
+
+(defstate fight (bf-krew-clone)
+  :virtual #t
+  :event (behavior ((proc process) (argc int) (message symbol) (block event-message-block))
+    (case message
+      (('attack)
+       (bf-krew-clone-hit proc (the-as attack-info (-> block param 1)))
+       )
+      )
+    )
+  :trans (behavior ()
+    "Its life over, or the battle: it goes. Else its foe looked for twice a second, its glide, its
+     shot."
+    (if (or (not (bf-fighting?)) (time-elapsed? (-> self born) BF_KREW_CLONE_LIFE))
+        (go-virtual die)
+        )
+    (bf-krew-clone-look)
+    (bf-krew-clone-move (seconds-per-frame))
+    (bf-krew-clone-fire)
+    )
+  :code (behavior ()
+    "Its clip: its glide's or its idle's, looping, a new one blended in."
+    (let ((now-anim -1))
+      (until #f
+        (when (!= now-anim (-> self anim))
+          (set! now-anim (-> self anim))
+          (ja-channel-push! 1 (seconds 0.15))
+          (ja :group! (-> self draw art-group data now-anim) :num! min)
+          )
+        (suspend)
+        (ja :num! (loop!))
+        )
+      )
+    #f
+    )
+  :post ja-post
+  )
+
+(defstate die (bf-krew-clone)
+  :virtual #t
+  :enter (behavior ()
+    "A foe no more (its place in the attack controller given back), its shapes off, Jak's spin hit's
+     sparks where it stood."
+    (logior! (-> self focus-status) (focus-status dead))
+    (when (-> self attacker)
+      (bf-city-boss-attacker! self (-> self attacker) BF_TEAM_KG)
+      (set! (-> self attacker) #f)
+      )
+    (let ((prim (-> self root root-prim)))
+      (set! (-> prim prim-core collide-as) (collide-spec))
+      (set! (-> prim prim-core collide-with) (collide-spec))
+      )
+    (vector-copy! (-> *launch-matrix* trans) (-> self root trans))
+    (+! (-> *launch-matrix* trans y) (meters 1.5))
+    (part-tracker-spawn part-tracker :to *entity-pool* :group group-spin-hit)
+    (sound-play "spin-hit" :position (-> self root trans))
+    )
+  :code (behavior ()
+    "Gone a frame later."
+    (logior! (-> self draw status) (draw-control-status no-draw))
+    (suspend)
+    (deactivate self)
+    )
+  )
+
+(defbehavior bf-krew-clone-init-by-other bf-krew-clone ((pos vector) (yaw float))
+  "A clone at POS facing YAW: a shape the units' shots meet (the guards' collide-as, civilian,
+   solid, spheres 1.5 m and 2.5 m up, in the hit-by-others list), its model (bf-krew-clone, in the
+   war zone's level), BF_KREW_CLONE_HP points, a place in the attack controller as a Krimzon Guard
+   unit (`bf-city-boss-attacker!`), its birth."
+  (let ((cshape (new 'process 'collide-shape self (collide-list-enum hit-by-others))))
+    (let ((group (new 'process 'collide-shape-prim-group cshape (the-as uint 2) 0)))
+      (set! (-> cshape total-prims) (the-as uint 3))
+      (set! (-> group prim-core collide-as) (collide-spec civilian))
+      (set! (-> group prim-core collide-with) (collide-spec))
+      (set! (-> group prim-core action) (collide-action solid))
+      (set-vector! (-> group local-sphere) 0.0 (meters 2) 0.0 (meters 2.5))
+      (set! (-> cshape root-prim) group)
+      (dotimes (k 2)
+        (let ((sphere (new 'process 'collide-shape-prim-sphere cshape (the-as uint 0))))
+          (set! (-> sphere prim-core collide-as) (collide-spec civilian))
+          (set! (-> sphere prim-core collide-with) (collide-spec))
+          (set! (-> sphere prim-core action) (collide-action solid))
+          (set-vector! (-> sphere local-sphere) 0.0 (if (zero? k) (meters 1.5) (meters 2.5)) 0.0 (meters 1.2))
+          )
+        )
+      )
+    (set! (-> cshape nav-radius) (meters 1.2))
+    (set! (-> cshape backup-collide-as) (-> cshape root-prim prim-core collide-as))
+    (set! (-> cshape backup-collide-with) (-> cshape root-prim prim-core collide-with))
+    (set! (-> self root) cshape)
+    )
+  (vector-copy! (-> self root trans) pos)
+  (set! (-> self yaw) yaw)
+  (quaternion-axis-angle! (-> self root quat) 0.0 1.0 0.0 yaw)
+  ;; its model is in the war zone's level: a process of the entity pool belongs to no level (as the
+  ;; Oracle's, battlefront-artifact.gc)
+  (let ((lev (level-get *level* (bf-city-level))))
+    (if lev
+        (set! (-> self level) lev)
+        )
+    )
+  (initialize-skeleton
+    self
+    (the-as skeleton-group (art-group-get-by-name *level* "skel-bf-krew-clone" (the-as (pointer level) #f)))
+    (the-as pair 0)
+    )
+  (update-transforms (-> self root))
+  ;; a hologram's glow: its hologram textures drew dark without Jak 2's hologram effect (round 64's
+  ;; first test), so it glows green
+  (set-vector! (-> self draw color-emissive) 0.05 0.45 0.2 1.0)
+  (set! (-> self hp) BF_KREW_CLONE_HP)
+  (set! (-> self last-id) (the-as uint 0))
+  (set! (-> self focus-status) (focus-status))
+  (set! (-> self foe w) 0.0)
+  (set! (-> self anim) BF_KREW_CLONE_CLIP_IDLE)
+  (set-time! (-> self born))
+  (set! (-> self fire-time) 0)
+  (set! (-> self attacker) #f)
+  (logclear! (-> self mask) (process-mask actor-pause))
+  (set! (-> self attacker) (bf-city-boss-attacker! self (the-as structure #f) BF_TEAM_KG))
+  (go-virtual born)
+  )
+
+;; ---------------------------------------------------------------------------------------------
+;; Krew, the player's
+;; ---------------------------------------------------------------------------------------------
+
+(defbehavior bf-krew-fire bf-avatar ()
+  "R1: a shot from his chair's lamp (BF_KREW_GUN_NODE; 2.5 m over him when it is not drawn yet) at
+   the crosshair's aim: a guard-shot, Jak its owner (its damage `bf-shot-damage`'s: Krew's); his
+   firing clip from its start."
+  (let ((from (bf-joint-pos self BF_KREW_GUN_NODE (new 'stack-no-clear 'vector))))
+    (if (< (vector-vector-distance from (-> self root trans)) (meters 0.5))
+        (+! (-> from y) (meters 2.5))
+        )
+    (spawn-guard-projectile *target* from (-> *bf* aim) BF_SHOT_SPEED (the-as vector #f))
+    )
+  (set-time! (-> self fire-time))
+  (set! (-> self anim) -1)
+  (bf-combat!)
+  (none)
+  )
+
+(defbehavior bf-krew-call-clones bf-avatar ()
+  "His R2's clones: BF_KREW_CLONES of them, at his left, his right and behind him (4 m), each facing
+   his way, on the ground there (`bf-ground-under`)."
+  (let ((ahead (new 'stack-no-clear 'vector))
+        (right (new 'stack-no-clear 'vector))
+        )
+    (set-vector! ahead (sin (-> self yaw)) 0.0 (cos (-> self yaw)) 1.0)
+    (set-vector! right (- (cos (-> self yaw))) 0.0 (sin (-> self yaw)) 1.0)
+    (dotimes (k BF_KREW_CLONES)
+      (let ((at (vector-copy! (new 'stack-no-clear 'vector) (-> self root trans))))
+        (case k
+          ((0) (vector+float*! at at right (meters -4)))
+          ((1) (vector+float*! at at right (meters 4)))
+          (else (vector+float*! at at ahead (meters -4)))
+          )
+        (+! (-> at y) (meters 3))
+        (set! (-> at y) (bf-ground-under at))
+        (set! (-> *bf-krew* clone k)
+              (ppointer->handle (process-spawn bf-krew-clone at (-> self yaw) :name "bf-krew-clone" :to *entity-pool* :stack-size #x4000))
+              )
+        )
+      )
+    )
+  (+! (-> *bf-krew* calls) 1)
+  (sound-play "warpgate-tele" :position (-> self root trans))
+  (bf-combat!)
+  (none)
+  )
+
+(defbehavior bf-krew-update bf-avatar ()
+  "Every frame of Krew (the avatar's trans): his pad (`*bf-baron-pad*`) glides him on his own
+   collision (`bf-baron-step`, his gravity bringing him down off a ledge), facing the camera's way;
+   R1 fires, R2 calls his clones, a hit knocks him back and he blinks (as the Baron); Jak, hidden,
+   put where he stands. While the player falls from the sky after a respawn, or Jak is dead or was
+   moved far by the game, Krew stands where Jak is instead."
+  (let* ((root (the-as collide-shape-moving (-> self root)))
+         (dt (seconds-per-frame))
+         (now (current-time))
+         (busy? (< now (-> self melee-until)))
+         )
+    (cond
+      ((or (not *target*) (focus-test? *target* dead) (-> *bf* dropping?) (-> self dying?)
+           (< BF_BARON_FOLLOW (vector-vector-distance (-> *target* control trans) (-> root trans)))
+           )
+       (vector-copy! (-> root trans) (-> *target* control trans))
+       (vector-reset! (-> root transv))
+       (set! (-> self yaw) (quaternion-y-angle (-> *target* control quat)))
+       (bf-baron-face! root (-> self yaw) 0.0)
+       )
+      (else
+        ;; hit (`bf-avatar-hurt!`): his hit clip, his call broken off, knocked back
+        (when (-> self hurt-new?)
+          (set! (-> self hurt-new?) #f)
+          (if (= (-> self anim) BF_KREW_CLIP_KNOCKED)
+              (set! (-> self anim) -1)
+              )
+          (set! (-> self stab-clip) BF_KREW_CLIP_KNOCKED)
+          (set! (-> self melee-step) 3)
+          (set-time! (-> self melee-time))
+          (set! (-> self melee-until) (-> self hurt-until))
+          (set! busy? #t)
+          (set! (-> root transv x) (* (- BF_KREW_KNOCK_SPEED) (sin (-> self yaw))))
+          (set! (-> root transv z) (* (- BF_KREW_KNOCK_SPEED) (cos (-> self yaw))))
+          )
+        ;; his clone gauge fills in BF_KREW_CLONE_REFILL
+        (set! (-> self boost) (fmin 1.0 (+ (-> self boost) (/ dt BF_KREW_CLONE_REFILL))))
+        ;; R2, his gauge full: his call (its clip, still), the clones halfway into it
+        (when (and (not busy?) (bf-baron-pressed? (pad-buttons r2)) (>= (-> self boost) 1.0))
+          (set! (-> self boost) 0.0)
+          (set! (-> self stab-clip) BF_KREW_CLIP_CLONE)
+          (set! (-> self melee-step) 1)
+          (set-time! (-> self melee-time))
+          (set! (-> self melee-until) (+ now BF_KREW_CLONE_TIME))
+          (set! busy? #t)
+          )
+        (when (and busy? (= (-> self stab-clip) BF_KREW_CLIP_CLONE) (= (-> self melee-step) 1)
+                   (time-elapsed? (-> self melee-time) BF_KREW_CLONE_AT)
+                   )
+          (set! (-> self melee-step) 2)
+          (bf-krew-call-clones)
+          )
+        ;; R1 held: his shots
+        (when (and (not busy?) (bf-baron-held? (pad-buttons r1)) (time-elapsed? (-> self fire-time) BF_KREW_FIRE_GAP))
+          (bf-krew-fire)
+          (set! (-> self shoot-until) (+ now BF_KREW_FIRE_SHOW))
+          )
+        ;; his glide toward the stick against the camera, still while he calls or is knocked back
+        (let* ((stick (bf-baron-stick (new 'stack-no-clear 'vector)))
+               (want (vector-float*! (new 'stack-no-clear 'vector) stick (if busy? 0.0 BF_KREW_RUN)))
+               (dv (vector-! (new 'stack-no-clear 'vector) want (-> root transv)))
+               (most (* dt (if (< (vector-xz-length (-> root transv)) (vector-xz-length want)) BF_KREW_ACCEL BF_KREW_DECEL)))
+               )
+          (set! (-> dv y) 0.0)
+          (if (< most (vector-length dv))
+              (vector-normalize! dv most)
+              )
+          (when (not (and busy? (= (-> self stab-clip) BF_KREW_CLIP_KNOCKED)
+                          (not (time-elapsed? (-> self melee-time) BF_KREW_KNOCK_TIME))
+                          )
+                     )
+            (+! (-> root transv x) (-> dv x))
+            (+! (-> root transv z) (-> dv z))
+            )
+          )
+        ;; he faces the camera's way: he aims at the crosshair
+        (set! (-> self yaw) (deg-seek (-> self yaw) (-> *bf* view-yaw) (* BF_KREW_YAW_RATE dt)))
+        (bf-baron-face! root (-> self yaw) 0.0)
+        ;; his gravity, his move
+        (-! (-> root transv y) (* (-> root dynam gravity-length) dt))
+        (bf-baron-step root dt)
+        (if (-> self was-ground?)
+            (set-time! (-> self ground-time))
+            )
+        ;; hit: he blinks as Jak does, while his hit reaction runs
+        (let ((tick (-> self clock frame-counter)))
+          (cond
+            ((< tick (-> self hurt-until))
+             (let ((hide? (logtest? (/ tick (seconds 0.05)) 1)))
+               (if hide?
+                   (logior! (-> self draw status) (draw-control-status no-draw))
+                   (logclear! (-> self draw status) (draw-control-status no-draw))
+                   )
+               (set! (-> self blink?) hide?)
+               )
+             )
+            ((-> self blink?)
+             (logclear! (-> self draw status) (draw-control-status no-draw))
+             (set! (-> self blink?) #f)
+             )
+            )
+          )
+        ;; Jak where he stands, still: the camera, the units' aim and the hits taken are his
+        (move-to-point! (-> *target* control) (-> root trans))
+        (vector-reset! (-> *target* control transv))
+        (quaternion-axis-angle! (-> *target* control quat) 0.0 1.0 0.0 (-> self yaw))
+        )
+      )
+    (logior! (-> *target* draw status) (draw-control-status no-draw))
+    )
+  (none)
+  )
+
+(defbehavior bf-krew-pick-anim bf-avatar ()
+  "His clip now: his call's or his hit's while it lasts, his shot's, his glide's by the way he
+   glides against the way he faces (ahead or back: ahead; to his left; to his right), his idle."
+  (let* ((v (-> (the-as collide-shape-moving (-> self root)) transv))
+         (speed (vector-xz-length v))
+         (f (+ (* (-> v x) (sin (-> self yaw))) (* (-> v z) (cos (-> self yaw)))))
+         (r (+ (* (-> v x) (- (cos (-> self yaw)))) (* (-> v z) (sin (-> self yaw)))))
+         )
+    (cond
+      ((< (current-time) (-> self melee-until)) (-> self stab-clip))
+      ((< (current-time) (-> self shoot-until)) BF_KREW_CLIP_FIRE)
+      ((< (meters 1) speed)
+       (cond
+         ((< (fabs f) (fabs r)) (if (< 0.0 r) BF_KREW_CLIP_RUN_RIGHT BF_KREW_CLIP_RUN_LEFT))
+         (else BF_KREW_CLIP_RUN)
+         )
+       )
+      (else BF_KREW_CLIP_IDLE)
+      )
+    )
+  )
+
+(defbehavior bf-krew-play bf-avatar ()
+  "A frame of his clip: his idle and glides loop, the rest play once, held at their end."
+  (let ((anim (-> self anim)))
+    (if (or (= anim BF_KREW_CLIP_IDLE) (= anim BF_KREW_CLIP_RUN) (= anim BF_KREW_CLIP_RUN_LEFT) (= anim BF_KREW_CLIP_RUN_RIGHT))
+        (ja :num! (loop!))
+        (ja :num! (seek!))
+        )
+    )
+  (none)
+  )

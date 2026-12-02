@@ -994,6 +994,18 @@ def write_regions(level, trees):
     return path
 
 
+def custom_model_names(level, built_here_only=False):
+    """The level's "custom_models" names; with BUILT_HERE_ONLY, those its build file declares (not
+    {"build": false})."""
+    names = []
+    for m in level.get("custom_models", []):
+        if isinstance(m, str):
+            names.append(m)
+        elif not built_here_only or m.get("build", True):
+            names.append(m["name"])
+    return names
+
+
 def build_level(ctx, level):
     """A level's actors, models, art groups, code, sprite textures and regions."""
     port = ctx.port
@@ -1032,6 +1044,10 @@ def build_level(ctx, level):
     for model in level.get("models", []):
         build_model(ctx, model_spec(ctx, model))
         models.append(model)
+    # models made before the port (scripts/modding/mod_models.py writes them in paths.models), as
+    # they are: a name, or {"name": ..., "build": false} for one whose build-actor another build file
+    # declares (a model of two levels: one declaration only)
+    models += [m for m in custom_model_names(level) if m not in models]
     if "custom_props" in level:
         # props with a model rebuilt from the source game's
         custom_props, prop_models = props_step.custom_prop_actors(port, level)
@@ -1397,7 +1413,14 @@ def write_build_file(ctx, built_levels):
                 # the model's own build-actor options (GOAL values: :framerate 15.0...)
                 opts = "".join(f" :{key} {value}" for key, value in
                                (model_spec(ctx, model) or {}).get("build_actor", {}).items())
-                lines.append(f'(build-actor "{model}" :gen-mesh #t{opts})')
+                # a model made before the port ("custom_models") has no mesh collision: its class
+                # gives it its own shapes (a collide mesh takes 255 vertices at most); one built by
+                # another build file is not declared here
+                made = custom_model_names(level)
+                if model in made and model not in custom_model_names(level, True):
+                    continue
+                gen_mesh = "#f" if model in made else "#t"
+                lines.append(f'(build-actor "{model}" :gen-mesh {gen_mesh}{opts})')
         for obj in built["code"]:
             stem = obj[: -len(".o")] if obj.endswith(".o") else obj
             if stem in declared or not os.path.exists(f"{port.code_dir}/{stem}.gc"):

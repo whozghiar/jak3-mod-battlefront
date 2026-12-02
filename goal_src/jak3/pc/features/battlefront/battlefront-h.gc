@@ -59,13 +59,15 @@
 (defconstant BF_CLASS_SPYDROID 7)
 (defconstant BF_CLASS_BARON 8)    ;; Baron Praxis, the Krimzon Guard's special character (round 44, battlefront-baron.gc)
 (defconstant BF_CLASS_ASHELIN 9)  ;; Ashelin, the Freedom League's special character (round 53, battlefront-ashelin.gc)
-(defconstant BF_CLASS_COUNT 10)
+(defconstant BF_CLASS_KREW 10)    ;; Krew, the Krimzon Guard's second special character (round 64, battlefront-krew.gc)
+(defconstant BF_CLASS_COUNT 11)
 
 (defun bf-row-class ((team int) (row int))
   "The class on row ROW of side TEAM's class page: the Krimzon Guard's 4 on (Baron Praxis 8 on row
-   4), the Freedom League's 0 and 1, then the robotguard and the spider robot (6 and 7, round 46:
-   blue on that side), then Ashelin (9, round 53)."
+   4, Krew 10 on row 5, round 64), the Freedom League's 0 and 1, then the robotguard and the spider
+   robot (6 and 7, round 46: blue on that side), then Ashelin (9, round 53)."
   (cond
+    ((and (= team BF_TEAM_KG) (= row 5)) BF_CLASS_KREW)
     ((and (= team BF_TEAM_FF) (= row 4)) BF_CLASS_ASHELIN)
     ((and (= team BF_TEAM_FF) (>= row 2)) (+ row 4))
     (else (+ (* 4 team) row))
@@ -75,6 +77,7 @@
 (defun bf-class-row ((team int) (class int))
   "The row of CLASS on side TEAM's class page (`bf-row-class`'s reverse)."
   (cond
+    ((= class BF_CLASS_KREW) 5)
     ((= class BF_CLASS_ASHELIN) 4)
     ((and (= team BF_TEAM_FF) (>= class 4)) (- class 4))
     (else (- class (* 4 team)))
@@ -82,10 +85,11 @@
   )
 
 (defun bf-own-mover? ((class int))
-  "#t for a special character's class, Baron Praxis (round 44) or Ashelin (round 53): it moves
-   itself (its own collision, gravity, jumps and attacks, battlefront-baron.gc and
-   battlefront-ashelin.gc), Jak standing hidden where it stands, its pad its own (`*bf-baron-pad*`)."
-  (or (= class BF_CLASS_BARON) (= class BF_CLASS_ASHELIN))
+  "#t for a special character's class, Baron Praxis (round 44), Ashelin (round 53) or Krew (round
+   64): it moves itself (its own collision, gravity, jumps and attacks, battlefront-baron.gc,
+   battlefront-ashelin.gc, battlefront-krew.gc), Jak standing hidden where it stands, its pad its own
+   (`*bf-baron-pad*`)."
+  (or (= class BF_CLASS_BARON) (= class BF_CLASS_ASHELIN) (= class BF_CLASS_KREW))
   )
 
 ;; Battle phases.
@@ -296,6 +300,7 @@
    (nova-kills    int32)          ;; foes the spider's last blast struck (`bf-avatar-nova`), for the tests
    (redraw?       symbol)         ;; the class model must be drawn again (red guard weapon change)
    (shield?       symbol)         ;; the robotguard's shield is up (battlefront.gc target-attacked)
+   (guard?        symbol)         ;; Baron Praxis's barrier is up (round 62): his armor BF_ARMOR_BARON_GUARD, hits go through (`bf-player-armor`)
    (ceiling       float)          ;; highest y a jetpack may reach (force field)
    (light-saved   float)          ;; Jak's light eco before the battle (the shield's hits take some)
    (dark-saved    float)          ;; Jak's dark eco before the battle (a battle turns it into fuel)
@@ -343,6 +348,20 @@
    )
   )
 
+;; The configuration page's choices (round 29, the author's wish), kept from one battle to the next.
+(deftype bf-config (structure)
+  ((minutes  int32)   ;; time limit, 0 for none (`*bf-time-choices*`)
+   (units    int32)   ;; units per side, 50 to 1000 by 50, then 0: unlimited (round 44)
+   (at-once  int32)   ;; units on the street at once in the whole city, both sides, 60 to 200 by 20, 200 by default, half a side (`bf-caps-set!`; round 45: rounds 41 to 44 counted a side, 30 to 200)
+   (victory  int32)   ;; BF_WIN_POINTS or BF_WIN_UNITS
+   (special  int32)   ;; 1: the special characters can be picked on the class page (Baron Praxis, round 45; 1 by default since round 60), 0: not
+   (ai-special int32) ;; 1: each side's champion comes into the battle, played by the game (battlefront-baron.gc `bf-boss-update`), 0: not (round 62, the author's wish)
+   (team-a   int32)   ;; the player's side, the top panel
+   (team-b   int32)   ;; the other side, the bottom panel: never the same
+   )
+  )
+
+(define *bf-config* (new 'static 'bf-config :minutes 0 :units 500 :at-once 200 :victory 0 :special 1 :ai-special 1 :team-a 1 :team-b 0))
 (define *bf* (new 'static 'bf-state :phase BF_PHASE_OFF :team BF_TEAM_FF :winner BF_TEAM_NONE))
 ;; a zero handle names process 0, which is not #f: start with no process
 (set! (-> *bf* avatar) (the-as handle #f))
@@ -356,6 +375,7 @@
 (set! (-> *bf* safe-level) #f)
 (set! (-> *bf* redraw?) #f)
 (set! (-> *bf* shield?) #f)
+(set! (-> *bf* guard?) #f)
 (set! (-> *bf* endless-dark?) #f)
 (set! (-> *bf* endless-light?) #f)
 (set! (-> *bf* view-set?) #f)
@@ -484,9 +504,9 @@
     ;; west district off at the pass; no control point.
     (new 'static 'bf-zone
       :name "Spargus"
-      :desc "The desert city: the Freedom League guards the artifact at the white eco fountain."
+      :desc "The desert city: the Freedom League guards the Oracle at the white eco fountain."
       :name-fr "Spargus"
-      :desc-fr "La cité du désert : la Ligue garde l'artefact à la fontaine d'éco blanche."
+      :desc-fr "La cité du désert : la Ligue garde l'Oracle à la fontaine d'éco blanche."
       ;; the Freedom League at the east terrace above the artifact (the port's "ff-camp"), the
       ;; Krimzon Guard where the pass's lane meets the district (its "stairs-camp"), as
       ;; `*bf-point-defs-spargus*` (round 61; the other way until round 60)
@@ -494,8 +514,8 @@
       :kg-continue "bfs-stairs-camp"
       :city 'bf-spargus
       :bases 2
-      :mode "Objective: the Krimzon Guard must destroy the precursor artifact."
-      :mode-fr "Objectif : la Grenagarde doit détruire l'artefact précurseur."
+      :mode "Objective: the Krimzon Guard must destroy the Oracle."
+      :mode-fr "Objectif : la Grenagarde doit détruire l'Oracle."
       )
     )
   )
@@ -638,7 +658,7 @@
     (new 'static 'bf-point-def :name "Freedom League camp" :name-fr "Camp de la Ligue" :continue "bfs-ff-camp")
     (new 'static 'bf-point-def :name "Krimzon Guard camp" :name-fr "Camp de la Grenagarde" :continue "bfs-stairs-camp")
     ;; at the white eco fountain (round 61; battlefront-artifact.gc `*bf-artifact-near*`)
-    (new 'static 'bf-point-def :name "Precursor artifact" :name-fr "Artefact précurseur" :continue "bfs-ff-camp"
+    (new 'static 'bf-point-def :name "Oracle" :name-fr "Oracle" :continue "bfs-ff-camp"
       :x 2347.4 :y 5.6 :z -93.8)
     )
   )
@@ -838,7 +858,7 @@
          )
     (new 'static 'bf-class-info :name "Baron Praxis" :team BF_TEAM_KG
          :desc (new 'static 'boxed-array :type string
-                 "~Y<PAD_SQUARE>~Z~+94H Sword slash"
+                 "~Y<PAD_SQUARE>~Z~+94H Fencing thrust"
                  "~Y<PAD_CIRCLE>~Z~+94H Sword spin"
                  "~Y<PAD_X>~Z~+94H Jump"
                  "~Y<PAD_L2>~Z~+94H White barrier, walking slowly"
@@ -846,7 +866,7 @@
                  )
          :name-fr "Baron Praxis"
          :desc-fr (new 'static 'boxed-array :type string
-                    "~Y<PAD_SQUARE>~Z~+94H Coup d'épée"
+                    "~Y<PAD_SQUARE>~Z~+94H Estocade"
                     "~Y<PAD_CIRCLE>~Z~+94H Coup d'épée circulaire"
                     "~Y<PAD_X>~Z~+94H Sauter"
                     "~Y<PAD_L2>~Z~+94H Barrière blanche, marche lente"
@@ -854,24 +874,40 @@
                     )
          )
     (new 'static 'bf-class-info :name "Ashelin" :team BF_TEAM_FF
+         ;; round 64: her buttons as her code reads them (battlefront-ashelin.gc; the page said Square
+         ;; for her pistols and R1 for her grenade since round 54)
          :desc (new 'static 'boxed-array :type string
-                 "~Y<PAD_SQUARE>~Z~+94H Both pistols"
+                 "~Y<PAD_R1>~Z~+94H Both pistols"
                  "~Y<PAD_TRIANGLE>~Z~+94H Reload"
-                 "~Y<PAD_R1>~Z~+94H Grenade (10 a life)"
+                 "~Y<PAD_L2>~Z~+94H Grenade (10 a life)"
+                 "~Y<PAD_SQUARE>~Z~+94H Punch"
                  "~Y<PAD_CIRCLE>~Z~+94H Spinning kick"
-                 "~Y<PAD_L1>~Z~+94H Kneel"
+                 "~Y<PAD_L1>~Z~+94H Kneel, with the stick: roll"
                  "~Y<PAD_R2>~Z~+24H+~Z~+37H<PAD_ANALOG_LEFT_RIGHT>~Z~+57H Side flip"
                  "~Y<PAD_X>~Z~+94H Jump, again: a flip"
                  )
          :name-fr "Ashelin"
          :desc-fr (new 'static 'boxed-array :type string
-                    "~Y<PAD_SQUARE>~Z~+94H Les deux pistolets"
+                    "~Y<PAD_R1>~Z~+94H Les deux pistolets"
                     "~Y<PAD_TRIANGLE>~Z~+94H Recharger"
-                    "~Y<PAD_R1>~Z~+94H Grenade (10 par vie)"
+                    "~Y<PAD_L2>~Z~+94H Grenade (10 par vie)"
+                    "~Y<PAD_SQUARE>~Z~+94H Coup de poing"
                     "~Y<PAD_CIRCLE>~Z~+94H Coup de pied circulaire"
-                    "~Y<PAD_L1>~Z~+94H S'accroupir"
+                    "~Y<PAD_L1>~Z~+94H S'accroupir, avec le stick : roulade"
                     "~Y<PAD_R2>~Z~+24H+~Z~+37H<PAD_ANALOG_LEFT_RIGHT>~Z~+57H Salto de côté"
                     "~Y<PAD_X>~Z~+94H Sauter, encore : salto"
+                    )
+         )
+    ;; Krew (round 64, battlefront-krew.gc)
+    (new 'static 'bf-class-info :name "Krew" :team BF_TEAM_KG
+         :desc (new 'static 'boxed-array :type string
+                 "~Y<PAD_R1>~Z~+94H Fire (his chair's lamp)"
+                 "~Y<PAD_R2>~Z~+94H Three clones (green gauge, 30 s)"
+                 )
+         :name-fr "Krew"
+         :desc-fr (new 'static 'boxed-array :type string
+                    "~Y<PAD_R1>~Z~+94H Tir (lampe du fauteuil)"
+                    "~Y<PAD_R2>~Z~+94H Trois clones (jauge verte, 30 s)"
                     )
          )
     )
@@ -935,7 +971,7 @@
 
 ;; The Controls page's classes, one per set of buttons (the guards' and the jetpacks' the same in
 ;; both colors): BF_CLASS_* whose help it shows.
-(define *bf-help-kinds* (new 'static 'boxed-array :type int32 0 1 6 7 8 9))
+(define *bf-help-kinds* (new 'static 'boxed-array :type int32 0 1 6 7 8 9 10))
 
 (defun bf-help-kind-of ((class int))
   "The index in `*bf-help-kinds*` of the buttons of CLASS (a red guard's are the blue one's)."
@@ -945,6 +981,7 @@
     ((BF_CLASS_SPYDROID) 3)
     ((BF_CLASS_BARON) 4)
     ((BF_CLASS_ASHELIN) 5)
+    ((BF_CLASS_KREW) 6)
     (else 0)
     )
   )
@@ -957,6 +994,7 @@
     ((BF_CLASS_SPYDROID) (bf-tr "Spider robot" "Araignée robot"))
     ((BF_CLASS_BARON) "Baron Praxis")
     ((BF_CLASS_ASHELIN) "Ashelin")
+    ((BF_CLASS_KREW) "Krew")
     (else (bf-tr "Guard" "Garde"))
     )
   )
@@ -1536,6 +1574,8 @@
       ((or (= sym 'roboguard-city) (= sym 'spydroid)) (if (bf-blue-bot? proc) BF_TEAM_FF BF_TEAM_KG))
       ;; a side's champion (round 49: Baron Praxis; round 53: Ashelin, battlefront-baron.gc)
       ((or (= sym 'bf-boss-body) (= sym 'bf-boss)) (bf-boss-team proc))
+      ;; Krew's clones (round 64, battlefront-krew.gc)
+      ((= sym 'bf-krew-clone) BF_TEAM_KG)
       (else BF_TEAM_NONE)
       )
     )
@@ -1633,32 +1673,52 @@
   )
 
 ;; ---------------------------------------------------------------------------------------------
-;; Health and damage on one 24 point scale
+;; Health, armor and damage on one point scale
 ;; ---------------------------------------------------------------------------------------------
 
-;; During a fight every unit and every class has its health on one scale, 24 points for a guard, and
-;; every weapon takes the same points from any of them: the stock hit points of each unit type and
+;; During a fight every unit and every class has its health in points and an armor (round 62, the
+;; author's table: a guard 30 points and 2 of armor), and every weapon deals the same points to any of
+;; them, less the armor of the one it hits (`bf-armored`): the stock hit points of each unit type and
 ;; the stock damage of each weapon differ (a guard 4, a flying turret 1, a shot 1, a grenade 6).
-(defconstant BF_DMG_RIFLE 8.0)        ;; a rifle shot (the guards', the player guard's)
-(defconstant BF_DMG_GRENADE 20.0)     ;; a guard grenade's blast
+;; Rounds 14 to 61 had no armor and a guard of 24 points; round 62 raised every damage by a quarter
+;; with the health.
+(defconstant BF_DMG_RIFLE 10.0)       ;; a rifle shot (the guards', the player guard's)
+(defconstant BF_DMG_GRENADE 25.0)     ;; a guard grenade's blast
 (defconstant BF_GRENADE_BLAST (meters 8)) ;; the player guard's grenade blast radius: twice the stock 4 m (round 44)
-(defconstant BF_DMG_TAZER 24.0)       ;; the player guard's tazer strike
-(defconstant BF_DMG_MELEE 10.0)       ;; a rifle butt, a robotguard's punch, a jetpack's dive kick
-(defconstant BF_DMG_BITE 12.0)        ;; a spider robot's bite
-(defconstant BF_DMG_ROBOT_SHOT 4.0)   ;; a robotguard's shot
-(defconstant BF_DMG_PISTOL 4.0)       ;; a shot of Ashelin's pistols (round 53, battlefront-ashelin.gc)
-(defconstant BF_DMG_JET_SHOT 6.0)     ;; a jetpack guard's shot
-(defconstant BF_DMG_ECO_BALL 24.0)    ;; the Baron's yellow eco ball and its burst (round 44): a whole guard
-(defconstant BF_DMG_NOVA 24.0)        ;; the player spider's blast (L1, round 38): a whole unit, as the Super Nova kills
+(defconstant BF_DMG_TAZER 32.0)       ;; the player guard's tazer strike: a whole guard through its armor
+(defconstant BF_DMG_MELEE 12.0)       ;; a rifle butt, a robotguard's punch, a jetpack's dive kick
+(defconstant BF_DMG_BITE 15.0)        ;; a spider robot's bite
+(defconstant BF_DMG_ROBOT_SHOT 5.0)   ;; a robotguard's shot
+(defconstant BF_DMG_PISTOL 5.0)       ;; a shot of Ashelin's pistols (round 53, battlefront-ashelin.gc)
+(defconstant BF_DMG_KREW_SHOT 12.0)   ;; a shot of Krew's chair or of one of his clones (round 64, battlefront-krew.gc)
+(defconstant BF_DMG_JET_SHOT 8.0)     ;; a jetpack guard's shot
+(defconstant BF_DMG_ECO_BALL 32.0)    ;; the Baron's yellow eco ball and its burst (round 44): a whole guard
+(defconstant BF_DMG_NOVA 40.0)        ;; the player spider's blast (L1, round 38): a whole unit, a robotguard too, as the Super Nova kills
 
-;; Full health of each class, indexed by BF_CLASS_*: guards and robotguard 24, jetpacks 18, spider 12.
-(define *bf-class-hp* (new 'static 'array float 10 24.0 18.0 24.0 24.0 24.0 18.0 24.0 12.0 36.0 36.0))
+;; Full health of each class, indexed by BF_CLASS_* (round 62, the author's table): guards 30,
+;; jetpacks 20, robotguard 35, spider 15, Baron Praxis 80, Ashelin 60.
+(define *bf-class-hp* (new 'static 'array float 11 30.0 20.0 30.0 30.0 30.0 20.0 35.0 15.0 80.0 60.0 70.0))
+;; Armor of each class: the points every hit loses on it (`bf-armored`). The author's: a guard 2,
+;; Baron Praxis 3, Ashelin 2; the rest balanced round 62: a jetpack guard 1, a robotguard 3 (a robot),
+;; a spider robot none.
+(define *bf-class-armor* (new 'static 'array float 11 2.0 1.0 2.0 2.0 2.0 1.0 3.0 0.0 3.0 2.0 2.0))
+(defconstant BF_ARMOR_BARON_GUARD 4.0) ;; Baron Praxis behind his barrier (L2): his armor (round 62; no hit went through until then)
+
+(defun bf-armored ((damage float) (armor float))
+  "DAMAGE points of a hit on one with ARMOR (round 62): the armor's points off, 1 point at least (no
+   armor stops every hit); none stays none."
+  (if (< 0.0 damage)
+      (fmax 1.0 (- damage armor))
+      damage
+      )
+  )
 
 (defun bf-class-health ((class int))
   "Jak's health for CLASS's full health: his whole health bar (fact health-max, the health ring's
-   segments) stands for the class's own points (`*bf-class-hp*`: 24, 18 or 12), so every class
-   starts with a full ring (round 31: the spider robot's half ring read as damage at each spawn);
-   `bf-class-points` turns points into segments. Needs *target*."
+   segments) stands for the class's own points (`*bf-class-hp*`), so every class starts with a full
+   ring (round 31: the spider robot's half ring read as damage at each spawn), and loses its dots in
+   the share of its points a hit takes (round 62, the author's wish: a spider of 15 points sees its
+   whole ring as a guard of 30 does); `bf-class-points` turns points into segments. Needs *target*."
   (-> *target* fact health-max)
   )
 
@@ -1669,17 +1729,42 @@
   )
 
 (defun bf-unit-hp ((proc process))
-  "Full health of PROC on the 24 point scale: guards and robotguards 24, jetpack guards 18, spider
-   robots 12 (the classes' own), the player's class for Jak, 0.0 for anything else."
+  "Full health of PROC in the battle's points: the class's of each unit (guards 30, robotguards 35,
+   jetpack guards 20, spider robots 15, `*bf-class-hp*`), the player's class for Jak, 0.0 for
+   anything else."
   (let ((sym (-> proc type symbol)))
     (cond
       ((= proc *target*) (-> *bf-class-hp* (-> *bf* class)))
-      ((or (= sym 'crimson-guard) (= sym 'roboguard-city)) 24.0)
-      ((= sym 'flying-turret) 18.0)
-      ((= sym 'spydroid) 12.0)
+      ((= sym 'crimson-guard) (-> *bf-class-hp* BF_CLASS_BLUE_GUARD))
+      ((= sym 'roboguard-city) (-> *bf-class-hp* BF_CLASS_ROBOGUARD))
+      ((= sym 'flying-turret) (-> *bf-class-hp* BF_CLASS_BLUE_JETPACK))
+      ((= sym 'spydroid) (-> *bf-class-hp* BF_CLASS_SPYDROID))
       (else 0.0)
       )
     )
+  )
+
+(defun bf-unit-armor ((proc process))
+  "Armor of unit PROC (`*bf-class-armor*` of its class), 0.0 for anything else. The player's is
+   `bf-player-armor`."
+  (let ((sym (-> proc type symbol)))
+    (cond
+      ((= sym 'crimson-guard) (-> *bf-class-armor* BF_CLASS_BLUE_GUARD))
+      ((= sym 'roboguard-city) (-> *bf-class-armor* BF_CLASS_ROBOGUARD))
+      ((= sym 'flying-turret) (-> *bf-class-armor* BF_CLASS_BLUE_JETPACK))
+      ((= sym 'spydroid) (-> *bf-class-armor* BF_CLASS_SPYDROID))
+      (else 0.0)
+      )
+    )
+  )
+
+(defun bf-player-armor ()
+  "The player's armor: his class's (`*bf-class-armor*`), Baron Praxis's BF_ARMOR_BARON_GUARD behind
+   his barrier (`*bf*` guard?, round 62)."
+  (if (and (= (-> *bf* class) BF_CLASS_BARON) (-> *bf* guard?))
+      BF_ARMOR_BARON_GUARD
+      (-> *bf-class-armor* (-> *bf* class))
+      )
   )
 
 (defun bf-shot-damage ((owner process))
@@ -1691,9 +1776,12 @@
        ((BF_CLASS_ROBOGUARD) BF_DMG_ROBOT_SHOT)
        ((BF_CLASS_BLUE_JETPACK BF_CLASS_RED_JETPACK) BF_DMG_JET_SHOT)
        ((BF_CLASS_ASHELIN) BF_DMG_PISTOL)
+       ((BF_CLASS_KREW) BF_DMG_KREW_SHOT)
        (else BF_DMG_RIFLE)
        )
      )
+    ;; Krew's clones (round 64)
+    ((and owner (= (-> owner type symbol) 'bf-krew-clone)) BF_DMG_KREW_SHOT)
     ;; the Freedom League's champion's pistols (round 53); the Baron fires none
     ((and owner (= (-> owner type symbol) 'bf-boss-body)) BF_DMG_PISTOL)
     (else BF_DMG_RIFLE)
@@ -1707,7 +1795,7 @@
 (defconstant BF_PLAYER_DAMAGE 2.0) ;; the player's shots and blows on units deal this many times a unit's (`damage-enemy-from-attack!`)
 
 (defun bf-attack-damage ((sender process) (owner process))
-  "Damage, on the 24 point scale, of an attack that SENDER sent for OWNER (the attacker: a shot's or
+  "Damage, in the battle's points, of an attack that SENDER sent for OWNER (the attacker: a shot's or
    a blast's owner), -1.0 to leave it to the stock rules. Told by the sender's type. The player's own
    attacks carry theirs (`*bf*` own-attack, set while `bf-send-attack` sends them); any other blow
    of Jak's body (running or jumping into a unit) deals none."
@@ -1760,7 +1848,7 @@
 (defmethod damage-enemy-from-attack! ((this nav-enemy) (arg0 object) (arg1 event-message-block))
   "Every attack on a nav-enemy takes its hit points here (enemy.gc enemy-event-handler; the guards'
    own step calls it after its alert). During a fight, for a unit of the battle (`bf-unit-hp`), the
-   attack's points on the 24 point scale (`bf-attack-damage`) become the same share of the unit's
+   attack's points (`bf-attack-damage`), less the unit's armor (`bf-unit-armor`, round 62), become the same share of the unit's
    stock hit points (enemy-info default-hit-points, which caps them first: a guard's 'victory
    raises them); its own side's fire takes none; a kill of the player's counts in `*bf*` kills.
    Anything else: the stock step. Defined on nav-enemy, the parent of every unit of the battle
@@ -1788,6 +1876,8 @@
         (if (= owner *target*)
             (set! dmg (* BF_PLAYER_DAMAGE dmg))
             )
+        ;; less the unit's armor (round 62, the author's table)
+        (set! dmg (bf-armored dmg (bf-unit-armor this)))
         (let ((max-hp (-> this enemy-info default-hit-points))
               (was-fated? (nonzero? (-> this fated-time)))
               )

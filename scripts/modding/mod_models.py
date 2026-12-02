@@ -96,6 +96,14 @@ The manifest (comments allowed):
                                                // "pose_from" ([{"clip", "key", "joints"}]: those
                                                // joints held at their turn in that key of a clip);
                                                // "temp": a step for other recipes, not a clip
+      },
+      "<name>": {
+        "background": "jak2/oracle/oracle-background.glb",  // a level's background rip, and
+        "node": "whole-oracle.mb",             // one node of it (a TIE prototype): a model with
+                                               // no skeleton, its feet's middle at the origin,
+                                               // smooth normals made (the other keys unused)
+        "shade": 0.43                          // its vertex colors' gray (optional: 0.43, a
+                                               // ripped merc model's; white looked overexposed)
       }
     },
     "files": {"custom_assets/jak3/music/X.MUS": "jak2/MUS/DANGER4.MUS"}  // copies from a disc
@@ -994,7 +1002,7 @@ class Context:
 def needed_rips(manifest: dict) -> set:
     refs = set()
     for entry in manifest.get("models", {}).values():
-        for key in ("mesh", "skeleton", "textures_from"):
+        for key in ("mesh", "skeleton", "textures_from", "background"):
             if key in entry:
                 refs.add(entry[key])
         for extra in entry.get("extra", []):
@@ -1026,8 +1034,114 @@ def make_rips(ctx: Context, manifest: dict):
         sys.exit("the extraction did not write: " + ", ".join(still))
 
 
+def build_background_model(ctx: Context, name: str, entry: dict) -> "Writer":
+    """A model of one node of a level's background rip (its "background" and "node" keys: a TIE
+    prototype, placed in the level's world space): no skeleton (build-actor gives it its three
+    default joints), its feet's middle moved to the origin (the bounding box's middle across, its
+    lowest point at 0), smooth normals made from its triangles (the background has none), its
+    materials and images copied."""
+    src = Glb(ctx.rip_path(entry["background"]))
+    node = next((n for n in src.json["nodes"] if n.get("name") == entry["node"] and "mesh" in n), None)
+    if node is None:
+        sys.exit(f"{name}: no node {entry['node']} with a mesh in {entry['background']}")
+    prims = src.json["meshes"][node["mesh"]]["primitives"]
+    shade = float(entry.get("shade", 0.43))
+    pieces = []
+    for prim in prims:
+        idx = src.accessor(prim["indices"]).ravel().astype(np.int64)
+        used, local = np.unique(idx, return_inverse=True)
+        attrs = {k: src.accessor(v)[used] for k, v in prim["attributes"].items()
+                 if k in ("POSITION", "TEXCOORD_0", "COLOR_0")}
+        pieces.append((prim, local.astype(np.uint32), attrs))
+    allpos = np.concatenate([a["POSITION"] for _, _, a in pieces])
+    lo, hi = allpos.min(axis=0), allpos.max(axis=0)
+    origin = np.array([(lo[0] + hi[0]) / 2, lo[1], (lo[2] + hi[2]) / 2])
+    out = Writer()
+    out.json["nodes"].append({"name": name, "mesh": 0})
+    out.json["scenes"][0]["nodes"].append(0)
+    out.json["meshes"].append({"name": f"{name}-lod0", "primitives": []})
+    texture_map, image_map, sampler_map, material_map = {}, {}, {}, {}
+
+    def texture(index: int) -> int:
+        if index not in texture_map:
+            tex = dict(src.json["textures"][index])
+            if "source" in tex:
+                s = tex["source"]
+                if s not in image_map:
+                    img = src.json["images"][s]
+                    data, mime = image_bytes(src, img)
+                    out.json["images"].append({"name": img.get("name", f"image{s}"), "mimeType": mime,
+                                               "bufferView": out.view(data)})
+                    image_map[s] = len(out.json["images"]) - 1
+                tex["source"] = image_map[s]
+            if "sampler" in tex:
+                s = tex["sampler"]
+                if s not in sampler_map:
+                    out.json["samplers"].append(dict(src.json["samplers"][s]))
+                    sampler_map[s] = len(out.json["samplers"]) - 1
+                tex["sampler"] = sampler_map[s]
+            out.json["textures"].append(tex)
+            texture_map[index] = len(out.json["textures"]) - 1
+        return texture_map[index]
+
+    def remap(obj):
+        if isinstance(obj, dict):
+            return {k: texture(v) if k == "index" and isinstance(v, int) else remap(v) for k, v in obj.items()}
+        if isinstance(obj, list):
+            return [remap(x) for x in obj]
+        return obj
+
+    for prim, local, attrs in pieces:
+        pos = (attrs["POSITION"] - origin).astype(np.float32)
+        tris = local.reshape(-1, 3)
+        face = np.cross(pos[tris[:, 1]] - pos[tris[:, 0]], pos[tris[:, 2]] - pos[tris[:, 0]])
+        nrm = np.zeros_like(pos)
+        for k in range(3):
+            np.add.at(nrm, tris[:, k], face)
+        length = np.linalg.norm(nrm, axis=1, keepdims=True)
+        nrm = np.where(length > 1e-9, nrm / np.maximum(length, 1e-9), np.array([0.0, 1.0, 0.0], np.float32))
+        if "material" in prim and prim["material"] not in material_map:
+            out.json["materials"].append(remap(src.json["materials"][prim["material"]]))
+            material_map[prim["material"]] = len(out.json["materials"]) - 1
+        # build-actor's merc takes at most 255 vertices a primitive: the triangles in runs that fit
+        chunks, cur, seen = [], [], set()
+        for t in tris:
+            new = {int(v) for v in t} - seen
+            if len(seen) + len(new) > 255:
+                chunks.append(cur)
+                cur, seen = [], set()
+                new = {int(v) for v in t}
+            cur.append(t)
+            seen |= new
+        if cur:
+            chunks.append(cur)
+        for chunk in chunks:
+            ctris = np.array(chunk, dtype=np.int64)
+            used, cidx = np.unique(ctris.ravel(), return_inverse=True)
+            out_attrs = {"POSITION": out.accessor(pos[used], "VEC3", 5126, 34962, minmax=True),
+                         "NORMAL": out.accessor(nrm[used].astype(np.float32), "VEC3", 5126, 34962),
+                         # merc's vertex colors (the background's are time-of-day weights, not
+                         # colors): the "shade" key's gray, a ripped merc model's (Ashelin's: 0.43)
+                         "COLOR_0": out.accessor(np.tile(np.array([shade, shade, shade, 1.0], np.float32),
+                                                         (len(used), 1)), "VEC4", 5126, 34962)}
+            if "TEXCOORD_0" in attrs:
+                out_attrs["TEXCOORD_0"] = out.accessor(attrs["TEXCOORD_0"][used].astype(np.float32), "VEC2", 5126, 34962)
+            out_prim = {"attributes": out_attrs,
+                        "indices": out.accessor(cidx.astype(np.uint32).reshape(-1, 1), "SCALAR", 5125, 34963),
+                        "mode": prim.get("mode", 4)}
+            if "material" in prim:
+                out_prim["material"] = material_map[prim["material"]]
+            out.json["meshes"][0]["primitives"].append(out_prim)
+    size = hi - lo
+    print(f"  {name}: {entry['node']} of {entry['background']}, {size[0]:.2f} x {size[1]:.2f} x "
+          f"{size[2]:.2f} m, its feet's middle was at {origin.round(2).tolist()}")
+    return out
+
+
 def build_model(ctx: Context, name: str, entry: dict) -> "Writer":
     """One model of the manifest (see the docstring at the top)."""
+    if "background" in entry:
+        return build_background_model(ctx, name, entry)
     cache = {}
 
     def rip(ref: str) -> Glb:

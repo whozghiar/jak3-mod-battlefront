@@ -83,17 +83,13 @@
       "mesh": {
         // Spargus's props as background. The doors to the places the war zone leaves out, in their
         // closed pose with a collision box, so they never open: the garage's (wascity-airlock-small),
-        // the arena's (wascity-stad-door), the palace elevator's (wascity-elevator-door)
+        // the arena's (wascity-stad-door), the palace elevator's (wascity-elevator-door). The
+        // market's goods left out since round 63 (the author's wish): its crates, fruit stands,
+        // baskets and sacks (wascity-market-crate, -basket-a/b, -sack-a/b, wascity-fruit-stand)
         "props": {
           "wascity-airlock-small": ["box", 16],
           "wascity-stad-door": ["box", 16],
           "wascity-elevator-door": ["box", 16],
-          "wascity-market-sack-a": ["box", 16],
-          "wascity-market-sack-b": ["box", 16],
-          "wascity-market-crate": ["box", 16],
-          "wascity-market-basket-a": ["box", 16],
-          "wascity-market-basket-b": ["box", 16],
-          "wascity-fruit-stand": ["box", 16],
           "wascity-water-pump": ["box", 16],
           "wascity-awning-a": [null, null],
           "wascity-awning-b": [null, null],
@@ -133,11 +129,15 @@
       "skip": ["ctyport-obs", "ctywide-part", "ctywide-scenes", "ctywide-tasks",
                  "krimson-wall", "mhcity-obs", "mhcity-obs2", "mhcity-part", "trail", "trail-graph"],
         "code": ["bf-spargus-obs.o"],
-        // the Battlefront's precursor artifact (round 54, battlefront-artifact.gc): Jak 3's precursor
-        // generator C, its textures baked into the level with it; the force field at the pass (round
-        // 57): Jak 3's security wall, the slums' blue one
-        "art": ["precur-generator-c-ag", "security-wall-ag"]
+        // the force field at the pass (round 57): Jak 3's security wall, the slums' blue one (until
+        // round 62 also the Battlefront's precursor artifact, Jak 3's precursor generator C)
+        "art": ["security-wall-ag"]
       },
+      // the Battlefront's objective since round 63 (battlefront-artifact.gc): Jak 2's oracle statue,
+      // made from the player's Jak 2 disc by scripts/modding/mod_models.py (custom_assets/jak3/models/
+      // models.jsonc "bf-oracle"), which the extractor runs before this port
+      // and Krew and his clone (round 64), built by game.gp: Abriville's level has them too
+      "custom_models": ["bf-oracle", {"name": "bf-krew", "build": false}, {"name": "bf-krew-clone", "build": false}],
       "level_info": {
         // Jak 3's ctywide's own callbacks (ctywide-init.o, in the city code above): the traffic
         // engine, the squads, the faction and borrow managers and the attack controller, as the
