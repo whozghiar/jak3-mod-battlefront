@@ -35,8 +35,9 @@ OUT = ROOT / "goal_src" / "jak3" / "pc" / "features" / "battlefront" / "battlefr
 
 # the page's slots (side x 4 + row): blue guard, blue jetpack, blue robotguard, blue spider, red guard,
 # red jetpack, robotguard, spider, Baron, Ashelin, Krew (round 64: smoke scenario 159's shot, put
-# beside scenario 151's); each the picture of a class (BF_CLASS_*), recolored blue for slots 2 and 3
-SLOTS = 11
+# beside scenario 151's), Sig (round 70: scenario 182's); each the picture of a class (BF_CLASS_*),
+# recolored blue for slots 2 and 3
+SLOTS = 12
 PICTURE = {2: 6, 3: 7}
 # models.jsonc's bf-robot-blue rule, its hue window wider: on the screenshot the light turns some of
 # the texture's red orange, which the model's own rule (hues -15 to 15, on the texture) left orange
@@ -156,7 +157,7 @@ def main():
 
 (defconstant BF_PORTRAIT_W {CELL_W}) ;; a picture's texels across
 (defconstant BF_PORTRAIT_H {CELL_H}) ;; and down
-(defconstant BF_PORTRAIT_COUNT {SLOTS}) ;; pictures: one for each slot of the class page (side x 4 + row, Ashelin 9, Krew 10)
+(defconstant BF_PORTRAIT_COUNT {SLOTS}) ;; pictures: one for each slot of the class page (side x 4 + row, Ashelin 9, Krew 10, Sig 11)
 """, encoding="utf-8", newline="\n")
     print(f"{OUT.relative_to(ROOT)}: {SLOTS} pictures, {len(texels)} bytes of texels")
 

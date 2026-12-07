@@ -41,6 +41,7 @@
 
 ;; DECOMP BEGINS
 
+(define-extern bf-green-eco-dim! (function symbol none))
 (define-extern mods-menu-close! (function none))
 ;; defined further down this file: the player's base continue point and its levels, and the redeploy
 (define-extern bf-camp-continue (function continue-point))
@@ -75,6 +76,7 @@
 (defconstant BF_REQ_TITLE 8)      ;; the title page (the game's title menu asked for, or the debug boot)
 (defconstant BF_REQ_START 9)      ;; a battle started from the title: once Jak stands in the city, its deployment
 (defconstant BF_REQ_RESPAWN 10)   ;; the dead player's class page, with his respawn point (`bf-target-death`)
+(defconstant BF_REQ_SWITCH 11)    ;; the pause page's Change side (round 68): the other side, redeployed at its base
 
 ;; The battle's victory conditions (the configuration page, `*bf-config*`).
 (defconstant BF_WIN_POINTS 0)     ;; a side holding every control point for BF_HOLD_WIN wins; a side out of units loses
@@ -450,6 +452,14 @@
        )
   )
 
+(defun bf-sound-page-on? ()
+  "#t while the START menu shows its own Sound page or turns to it, opened from the pause page (round
+   75, `bf-open-sound-page`): the battle's page waits under it."
+  (and *progress-process*
+       (or (= (-> *progress-process* 0 current) 'sound-options) (= (-> *progress-process* 0 next) 'sound-options))
+       )
+  )
+
 (defun bf-progress-spawn! ((page symbol))
   "Open the START menu on PAGE (the battle's 'battlefront), as activate-progress does (progress.gc),
    without its progress-allowed? check: a dead player's settings may shut the START menu, and his
@@ -464,7 +474,44 @@
     (set! *progress-process*
           (process-spawn progress page :name "progress" :to *dproc* :stack (&-> *progress-stack* DPROCESS_STACK_SIZE))
           )
+    ;; the page in at once (round 74, the author's report: no control in Spargus): a menu not opened
+    ;; on 'main waits for the ring's opening clip (progress.gc progress-trans, anim-frame up to 1),
+    ;; and the page took no key for 2 s (scenario 197)
+    (if *progress-process*
+        (set! (-> *progress-process* 0 anim-frame) 1.0)
+        )
     (set-master-mode 'progress)
+    )
+  (none)
+  )
+
+;; #t while the battle's page closes the START menu at once (`bf-close-page`, `bf-fast-close-update`)
+(define *bf-fast-close* #f)
+
+(defun bf-fast-close-update ()
+  "Each frame of the director (round 74, the author's report: no control in Spargus): the START menu
+   the battle's page closed ('go-away, `bf-close-page`) goes at once, its ring's closing clip and
+   slide skipped (progress.gc go-away: anim-frame down to 0, then pos-transition up to 1, then
+   'gone, which hands the game back). Their 2 s kept the game paused after Resume (scenario 197).
+   The battle's page also comes in at once: its ring's slide in (progress.gc come-in, pos-transition
+   down to 0.2 over about 1 s, no key taken meanwhile) ends once the HUD is hidden and the ring's
+   sound and blurred background started (lock-tick-count past 1)."
+  (let ((pr (if *progress-process* (-> *progress-process* 0))))
+    (if (and pr (-> pr next-state) (= (-> pr next-state name) 'come-in) (= (-> pr starting-state) 'battlefront)
+             (< 1 (-> pr lock-tick-count)))
+        (set! (-> pr pos-transition) 0.2)
+        )
+    (when *bf-fast-close*
+      (cond
+        ((or (not pr) (not (-> pr next-state)) (= (-> pr next-state name) 'gone))
+         (set! *bf-fast-close* #f)
+         )
+        ((= (-> pr next-state name) 'go-away)
+         (set! (-> pr anim-frame) 0.0)
+         (set! (-> pr pos-transition) 1.0)
+         )
+        )
+      )
     )
   (none)
   )
@@ -489,12 +536,26 @@
 ;; The pause page (START while the mode is on): its entries, and the request each hands the director
 ;; once the page is closed (BF_REQ_NONE: back to the battle).
 ;; Round 45: no Options entry (the author's wish): the game's own menu no longer opens in a battle.
-(defconstant BF_PAUSE_COUNT 6)
+;; Round 68: Change side (the author's wish), after Redeploy.
+;; Round 75: Sound (the author's wish), the game's own Sound page (`bf-open-sound-page`).
+(defconstant BF_PAUSE_COUNT 8)
 (defconstant BF_PAUSE_REDEPLOY 2) ;; its Redeploy: the class page at once, its class and respawn point (round 30)
-(defconstant BF_PAUSE_CONTROLS 5) ;; its Controls: every class's buttons (BF_PAGE_CONTROLS, round 44)
+(defconstant BF_PAUSE_SWITCH 3)   ;; its Change side: the other side at once (BF_REQ_SWITCH, round 68)
+(defconstant BF_PAUSE_CONTROLS 6) ;; its Controls: every class's buttons (BF_PAGE_CONTROLS, round 44)
+(defconstant BF_PAUSE_SOUND 7)    ;; its Sound: the START menu's own Sound page (round 75)
 (define *bf-pause-reqs*
-  (new 'static 'array int32 6 0 1 5 4 3 0)
+  (new 'static 'array int32 8 0 1 5 11 4 3 0 0)
   )
+
+;; #t while the player is up in the air and takes no pickup (`bf-drop-airborne!`, round 75)
+(define *bf-drops-off?* #f)
+
+;; Round 75 (the author's report: the music too loud, the effects too quiet): during a battle the
+;; music plays at BF_MUSIC_MIX of the player's music volume and the effects at BF_SFX_MIX of his
+;; effects volume (the director's settings, `bf-director` deploy); the START menu's Sound page sets
+;; those volumes. The engine caps a group's volume at full (989snd player.cpp SetMasterVolume).
+(defconstant BF_MUSIC_MIX 0.6)
+(defconstant BF_SFX_MIX 1.6)
 
 (defun bf-pause-label ((i int))
   "Label of entry I of the pause page. Redeploy in combat (`*bf*` redeploy-ok? off) costs a unit."
@@ -506,9 +567,11 @@
              (bf-tr "Redeploy (lose a unit)" "Se redéployer (une perte)")
              )
      )
-    ((3) (bf-tr "Restart the battle" "Recommencer la bataille"))
-    ((4) (bf-tr "Quit the battle" "Quitter la bataille"))
-    (else (bf-tr "Controls" "Commandes"))
+    ((3) (bf-tr "Change side" "Changer d'équipe"))
+    ((4) (bf-tr "Restart the battle" "Recommencer la bataille"))
+    ((5) (bf-tr "Quit the battle" "Quitter la bataille"))
+    ((6) (bf-tr "Controls" "Commandes"))
+    (else (bf-tr "Sound" "Son"))
     )
   )
 
@@ -517,8 +580,9 @@
   (case i
     ((1) (not (bf-active?)))
     ((2) (bf-can-redeploy?))
-    ((3) (bf-fighting?))
-    ((4) (bf-active?))
+    ((3) (bf-can-redeploy?))
+    ((4) (bf-fighting?))
+    ((5) (bf-active?))
     (else #t)
     )
   )
@@ -533,9 +597,8 @@
    on its page the same way."
   (cond
     ((zero? (-> *bf-config* special)) 4)
-    ;; the Krimzon Guard's second, Krew (round 64)
-    ((= (-> *bf* team) BF_TEAM_KG) 6)
-    (else 5)
+    ;; each side's second, Krew (round 64) and Sig (round 70)
+    (else 6)
     )
   )
 
@@ -881,51 +944,86 @@
   (none)
   )
 
+(defun bf-draw-texture ((texels pointer) (clut pointer) (tex0 uint) (tw int) (th int) (box vector))
+  "A TW x TH picture of 8-bit palette indices (TEXELS, its 256-color ct32 palette CLUT, its GS TEX0,
+   palette index 0 transparent) centered in BOX (x, y, width, height in screen units), as large as it
+   fits, its proportions kept on the display (`bf-x-squeeze`). Its texture and palette uploaded as
+   the war zone's map is (`bf-draw-zone-minimap`, the same texture place), in a texture bucket of its
+   own after the map's and the page's (an upload in the page's text bucket stopped the game: its
+   renderer takes no PC texture upload), then one sprite of it. The class page's pictures
+   (`bf-draw-portrait`) and the result page's title words (round 79, `bf-draw-result-title`)."
+  (with-dma-buffer-add-bucket ((buf (-> (current-frame) global-buf)) (bucket-id tex-hud-pris2))
+    (let* ((w (-> box z))
+           (h (-> box w))
+           (ph (fmin h (/ (* w (the float th)) (* (the float tw) (bf-x-squeeze)))))
+           (pw (* ph (/ (the float tw) (the float th)) (bf-x-squeeze)))
+           (x0 (+ (-> box x) (* 0.5 (- w pw))))
+           (y0 (+ (-> box y) (* 0.5 (- h ph))))
+           )
+      (dma-buffer-add-gs-set buf
+                             (test-1 (new 'static 'gs-test :ate #x1 :afail #x3 :zte #x1 :ztst (gs-ztest always)))
+                             (alpha-1 (new 'static 'gs-alpha :b #x1 :d #x1))
+                             (clamp-1 (new 'static 'gs-clamp :wms (gs-tex-wrap-mode clamp) :wmt (gs-tex-wrap-mode clamp)))
+                             )
+      (pc-upload-map-texture buf texels clut tw th 8 0)
+      (dma-buffer-add-gs-set buf
+                             (tex0-1 (the-as gs-tex0 tex0))
+                             (tex1-1 (new 'static 'gs-tex1 :mmag #x1 :mmin #x1))
+                             (texflush 0)
+                             )
+      (let ((p (the-as (inline-array vector4w) (-> buf base))))
+        (set! (-> p 0 quad) (-> *bigmap* sprite-tmpl dma-vif quad))
+        (set! (-> p 1 quad) (-> *bigmap* sprite-tmpl quad 1))
+        (set-vector! (-> p 2) 128 128 128 128)
+        (set-vector! (-> p 3) 0 0 0 0)
+        (set-vector! (-> p 4) (* (+ (the int x0) 1792) 16) (* (+ (the int y0) 1840) 16) #xfffff0 0)
+        (set-vector! (-> p 5) (* 16 tw) (* 16 th) 0 0)
+        (set-vector! (-> p 6) (* (+ (the int (+ x0 pw)) 1792) 16) (* (+ (the int (+ y0 ph)) 1840) 16) #xfffff0 0)
+        )
+      (&+! (-> buf base) 112)
+      )
+    )
+  (set-dirty-mask! (-> *level* level-default) 4 #x1a400 0)
+  (none)
+  )
+
 (defun bf-draw-portrait ((class int) (x float) (y float) (w float) (h float))
   "CLASS's picture (battlefront-portraits.gc, made by scripts/battlefront/make_portraits.py; CLASS
-   a slot of the class page, side x 4 + row, Ashelin 9, Krew 10) into BUF, centered in the box X, Y, W, H as
-   large as it fits, its proportions kept on the display (`bf-x-squeeze`): the round 30 class page
-   shows it in place of a turning model (the author's wish: no model to load). Its texture and its
-   own palette (round 62: one of each a picture, 270 x 360; one 512 x 128 texture of 51 x 93 cells
-   until then) uploaded as the war zone's map is (`bf-draw-zone-minimap`, the same texture place),
-   in a texture bucket of its own after the map's and the page's (an upload in the page's text
-   bucket stopped the game: its renderer takes no PC texture upload), then one sprite of it, its
-   background transparent."
-  (let ((k class))
-    (when (and (>= k 0) (< k BF_PORTRAIT_COUNT))
-     (with-dma-buffer-add-bucket ((buf (-> (current-frame) global-buf)) (bucket-id tex-hud-pris2))
-      (let* ((ph (fmin h (/ (* w BF_PORTRAIT_H) (* BF_PORTRAIT_W (bf-x-squeeze)))))
-             (pw (* ph (/ (the float BF_PORTRAIT_W) (the float BF_PORTRAIT_H)) (bf-x-squeeze)))
-             (x0 (+ x (* 0.5 (- w pw))))
-             (y0 (+ y (* 0.5 (- h ph))))
-             (texels (&+ (the-as pointer (&-> *bf-portrait-texels* 0)) (* k BF_PORTRAIT_W BF_PORTRAIT_H)))
-             (clut (&+ (the-as pointer (&-> *bf-portrait-clut* 0)) (* k 1024)))
-             )
-        (dma-buffer-add-gs-set buf
-                               (test-1 (new 'static 'gs-test :ate #x1 :afail #x3 :zte #x1 :ztst (gs-ztest always)))
-                               (alpha-1 (new 'static 'gs-alpha :b #x1 :d #x1))
-                               (clamp-1 (new 'static 'gs-clamp :wms (gs-tex-wrap-mode clamp) :wmt (gs-tex-wrap-mode clamp)))
-                               )
-        (pc-upload-map-texture buf texels clut BF_PORTRAIT_W BF_PORTRAIT_H 8 0)
-        (dma-buffer-add-gs-set buf
-                               (tex0-1 (the-as gs-tex0 (-> *bf-portrait-tex0* 0)))
-                               (tex1-1 (new 'static 'gs-tex1 :mmag #x1 :mmin #x1))
-                               (texflush 0)
-                               )
-        (let ((p (the-as (inline-array vector4w) (-> buf base))))
-          (set! (-> p 0 quad) (-> *bigmap* sprite-tmpl dma-vif quad))
-          (set! (-> p 1 quad) (-> *bigmap* sprite-tmpl quad 1))
-          (set-vector! (-> p 2) 128 128 128 128)
-          (set-vector! (-> p 3) 0 0 0 0)
-          (set-vector! (-> p 4) (* (+ (the int x0) 1792) 16) (* (+ (the int y0) 1840) 16) #xfffff0 0)
-          (set-vector! (-> p 5) (* 16 BF_PORTRAIT_W) (* 16 BF_PORTRAIT_H) 0 0)
-          (set-vector! (-> p 6) (* (+ (the int (+ x0 pw)) 1792) 16) (* (+ (the int (+ y0 ph)) 1840) 16) #xfffff0 0)
-          )
-        (&+! (-> buf base) 112)
+   a slot of the class page, side x 4 + row, Ashelin 9, Krew 10, Sig 11) centered in the box X, Y, W,
+   H (`bf-draw-texture`): the round 30 class page shows it in place of a turning model (the author's
+   wish: no model to load). One 270 x 360 texture and palette a picture (round 62; one 512 x 128
+   texture of 51 x 93 cells until then), its background transparent."
+  (when (and (>= class 0) (< class BF_PORTRAIT_COUNT))
+    (let ((box (new 'stack-no-clear 'vector)))
+      (set-vector! box x y w h)
+      (bf-draw-texture (&+ (the-as pointer (&-> *bf-portrait-texels* 0)) (* class BF_PORTRAIT_W BF_PORTRAIT_H))
+                       (&+ (the-as pointer (&-> *bf-portrait-clut* 0)) (* class 1024))
+                       (-> *bf-portrait-tex0* 0)
+                       BF_PORTRAIT_W
+                       BF_PORTRAIT_H
+                       box
+                       )
+      )
+    )
+  (none)
+  )
+
+(defun bf-draw-result-title ((won? symbol))
+  "The result page's title, Victory in green or Defeat in red (Victoire or Defaite with its accent in
+   French), in the Ottselesque font (round 79, the author's wish; the game's font until then): a
+   picture of the word (battlefront-titles.gc, made by scripts/battlefront/make_title_words.py, the
+   words in the order Victory, Defeat, Victoire, Defaite) at the top of the page (`bf-draw-texture`)."
+  (let ((k (+ (if won? 0 1) (if (bf-fr?) 2 0)))
+        (box (new 'stack-no-clear 'vector))
         )
-      )
-      (set-dirty-mask! (-> *level* level-default) 4 #x1a400 0)
-      )
+    (set-vector! box (bf-fx 0.2) (bf-fy 0.06) (* 0.6 (-> *bf-frame* w)) (* 0.22 (-> *bf-frame* h)))
+    (bf-draw-texture (&+ (the-as pointer (&-> *bf-title-texels* 0)) (* k BF_TITLE_W BF_TITLE_H))
+                     (&+ (the-as pointer (&-> *bf-title-clut* 0)) (* k 1024))
+                     (-> *bf-title-tex0* 0)
+                     BF_TITLE_W
+                     BF_TITLE_H
+                     box
+                     )
     )
   (none)
   )
@@ -952,20 +1050,25 @@
 ;; weapon: the rifle yellow 1, the tazer blue 2, the grenade launcher red 3; for the rockets and the
 ;; robotguard's grenades the red 3, whose icon the HUD hides and draws theirs over
 ;; (`bf-draw-pixel-icon`); Ashelin's pistols the yellow 1, as the rifle (round 54), hidden too since
-;; round 57 under the author's red pistol.
-(define *bf-hud-weapons* (new 'static 'array int32 6 29 33 28 28 28 29))
+;; round 57 under the author's red pistol; Sig's the red gun 1 (26, round 72), shown.
+(define *bf-hud-weapons* (new 'static 'array int32 7 29 33 28 28 28 29 26))
 
 (defun bf-gun-hud-weapon ()
   "BF_WEAPON_* the gun HUD shows, during a fight with the class model up: a guard's weapon in hand, a
    jetpack guard's rockets (BF_WEAPON_ROCKET, round 36), a robotguard's grenades
    (BF_WEAPON_BOT_GRENADE, round 38), Ashelin's pistols (BF_WEAPON_PISTOL, round 54: her magazine and
-   her grenades); -1 otherwise (the spider has no ammo: no gun HUD)."
+   her grenades), Sig's red gun 1 and grenades (BF_WEAPON_SIG, round 72); -1 otherwise (the spider has
+   no ammo: no gun HUD)."
   (cond
     ((not (and (bf-fighting?) (bf-avatar-alive?))) -1)
     ((bf-guard-class? (-> *bf* class)) (-> *bf* weapon))
     ((or (= (-> *bf* class) BF_CLASS_BLUE_JETPACK) (= (-> *bf* class) BF_CLASS_RED_JETPACK)) BF_WEAPON_ROCKET)
     ((= (-> *bf* class) BF_CLASS_ROBOGUARD) BF_WEAPON_BOT_GRENADE)
+    ;; Krew's rockets, BF_KREW_ROCKETS shells: the jetpack guard's rocket icon (round 70, the author's
+    ;; wish; the robotguard's grenade in round 69)
+    ((= (-> *bf* class) BF_CLASS_KREW) BF_WEAPON_ROCKET)
     ((= (-> *bf* class) BF_CLASS_ASHELIN) BF_WEAPON_PISTOL)
+    ((= (-> *bf* class) BF_CLASS_SIG) BF_WEAPON_SIG)
     (else -1)
     )
   )
@@ -1004,6 +1107,7 @@
 
 
 (defconstant BF_GUN_ICON_STRETCH 1.22) ;; the stock gun icon's width on screen over hud.gc's for its sprite (measured, round 42)
+(defconstant BF_PIXEL_ICON_SCALE 0.4)  ;; the pixel-art icons this much of their box (the author's wishes: 0.8 in round 70, halved in round 71)
 
 (defun bf-pixel-icon-of ((weapon int))
   "The gun HUD's pixel-art icon drawn over the stock one for WEAPON (BF_WEAPON_*): 0 the jetpack's
@@ -1017,25 +1121,36 @@
     )
   )
 
-(defun bf-draw-pixel-icon ((buf dma-buffer) (bx float) (by float) (bw float) (bh float) (icon int))
+(defun bf-pixel-icon-w ((icon int))
+  "ICON's width in art pixels (`bf-draw-pixel-icon`)."
+  (the float (case icon ((1 3) BF_GRENADE_ICON_W) ((2) BF_PISTOL_ICON_W) (else BF_ROCKET_ICON_W)))
+  )
+
+(defun bf-pixel-icon-h ((icon int))
+  "ICON's height in art pixels (`bf-draw-pixel-icon`)."
+  (the float (case icon ((1 3) BF_GRENADE_ICON_H) ((2) BF_PISTOL_ICON_H) (else BF_ROCKET_ICON_H)))
+  )
+
+(defun bf-pixel-icon-px ((bw float) (bh float) (icon int))
+  "An art pixel's width (512 x 416 units) for ICON drawn BF_PIXEL_ICON_SCALE of the largest that fits
+   in a box BW across and BH down, its art pixels square on the display (`bf-x-squeeze`: a pixel is
+   that width across and that width over the squeeze down)."
+  (* BF_PIXEL_ICON_SCALE (fmin (/ bw (bf-pixel-icon-w icon)) (/ (* (bf-x-squeeze) bh) (bf-pixel-icon-h icon))))
+  )
+
+(defun bf-draw-pixel-icon ((buf dma-buffer) (x0 float) (y0 float) (px float) (icon int))
   "One of the gun HUD's pixel-art icons into BUF (a direct bucket): ICON (`bf-pixel-icon-of`) 0 the
-   jetpack's rocket, 1 the robotguard's grenade, 2 Ashelin's pistol, as large as it fits in the box from BX, BY (its top left, on
-   the 512 x 416 screen of the HUD's sprites), BW across and BH down, and centered in it, its art
-   pixels square on the display (`bf-x-squeeze`). Each is one of the author's drawings
-   (battlefront-icons.gc, made by scripts/battlefront/make_hud_icons.py) as one flat sprite per run
-   of one color, all in one GIF packet (draw-sprite2d-xy's, display.gc, looped). A texture uploaded
-   as the L3 map's never showed in a fight, whatever its bucket."
-  (let* ((colors (case icon ((1) *bf-grenade-icon-colors*) ((2) *bf-pistol-icon-colors*) (else *bf-rocket-icon-colors*)))
-         (runs (case icon ((1) *bf-grenade-icon-runs*) ((2) *bf-pistol-icon-runs*) (else *bf-rocket-icon-runs*)))
-         (count (case icon ((1) BF_GRENADE_ICON_RUNS) ((2) BF_PISTOL_ICON_RUNS) (else BF_ROCKET_ICON_RUNS)))
-         (aw (the float (case icon ((1) BF_GRENADE_ICON_W) ((2) BF_PISTOL_ICON_W) (else BF_ROCKET_ICON_W))))
-         (ah (the float (case icon ((1) BF_GRENADE_ICON_H) ((2) BF_PISTOL_ICON_H) (else BF_ROCKET_ICON_H))))
-         (sq (bf-x-squeeze))
-         ;; an art pixel PX units across and PX / SQ down: the largest that fits in the box
-         (px (fmin (/ bw aw) (/ (* sq bh) ah)))
-         (py (/ px sq))
-         (x0 (+ bx (* 0.5 (- bw (* px aw)))))
-         (y0 (+ by (* 0.5 (- bh (* py ah)))))
+   jetpack's rocket, 1 the robotguard's grenade, 2 Ashelin's pistol, 3 Sig's grenade (the grenade in
+   the red gun 1's colors, round 72), its top left at X0, Y0 (on the 512 x 416 screen of the HUD's
+   sprites), an art pixel PX across and PX over `bf-x-squeeze` down, square on the display
+   (`bf-pixel-icon-px` gives PX for a box; `bf-gun-boxes` places them). Each is one of the author's
+   drawings (battlefront-icons.gc, made by scripts/battlefront/make_hud_icons.py) as one flat sprite
+   per run of one color, all in one GIF packet (draw-sprite2d-xy's, display.gc, looped). A texture
+   uploaded as the L3 map's never showed in a fight, whatever its bucket."
+  (let* ((colors (case icon ((1) *bf-grenade-icon-colors*) ((2) *bf-pistol-icon-colors*) ((3) *bf-sig-grenade-icon-colors*) (else *bf-rocket-icon-colors*)))
+         (runs (case icon ((1 3) *bf-grenade-icon-runs*) ((2) *bf-pistol-icon-runs*) (else *bf-rocket-icon-runs*)))
+         (count (case icon ((1 3) BF_GRENADE_ICON_RUNS) ((2) BF_PISTOL_ICON_RUNS) (else BF_ROCKET_ICON_RUNS)))
+         (py (/ px (bf-x-squeeze)))
          (pkt (the-as dma-packet (-> buf base)))
          )
     ;; the DMA tag and the VIF direct count the GIF tag and 2 quadwords a run
@@ -1070,6 +1185,243 @@
   (none)
   )
 
+;; Round 77 (the author's drawing): the top right of a class with grenades and a main weapon, Sig and
+;; Ashelin: its grenade with "left/most" on its right; under it its weapon with "magazine/reserve" on
+;; its right; under that its magazine as rows of rounds; for Sig, his blast's gauge as a purple bar
+;; under them. Rounds 75 and 76: the grenade above the weapon's stock place, its count far right, the
+;; weapon's count under it, its rounds in a column.
+(defconstant BF_TOP_GRENADE_K 0.75)  ;; the grenade's box: this much of the weapon icon's box across and down
+(defconstant BF_TOP_COUNT_W 54.0)    ;; room right of the icons for their counts ("10/150" at scale 0.4)
+(defconstant BF_TOP_MARGIN 8.0)      ;; the grenade's top at least this far under the screen's top
+(defconstant BF_TOP_GAP 3.0)         ;; between two rows
+(defconstant BF_TOP_ROUNDS 10)       ;; Sig's and Ashelin's magazines, as rounds
+(defconstant BF_PIP_ROW 5)           ;; rounds in a row
+(defconstant BF_PIP_SCALE 0.75)      ;; a round's size, of the stock shell's
+(defconstant BF_PIP_DX 10.0)         ;; from a round to the next across (times relative-x-scale)
+(defconstant BF_PIP_DY 6.0)          ;; from a row of rounds to the next
+(defconstant BF_SIG_BAR_H 4.0)       ;; Sig's gauge's height (and a foot guard's tazer bar's, round 78)
+(defconstant BF_TAZER_BAR_GAP 34.0)  ;; a foot guard's tazer bar this far under its weapon's icon: under its count
+
+(defun bf-top-grenade-icon ((weapon int))
+  "The grenade icon drawn above WEAPON's icon (round 75, `bf-draw-pixel-icon`): Sig's red gun 1, his
+   grenade in its colors (3); Ashelin's pistols, her grenade in the dark ammo's (1); -1 for none (the
+   weapon has the stock layout)."
+  (cond
+    ((= weapon BF_WEAPON_SIG) 3)
+    ((= weapon BF_WEAPON_PISTOL) 1)
+    (else -1)
+    )
+  )
+
+(defun bf-top-grenade-most ()
+  "The most grenades the player's class carries (round 75, the count's \"left/most\"): Sig's
+   BF_SIG_GRENADES, Ashelin's BF_ROCKETS (battlefront-player.gc)."
+  (if (= (-> *bf* class) BF_CLASS_SIG) BF_SIG_GRENADES BF_ROCKETS)
+  )
+
+(defun bf-gun-boxes ((hg hud-gun) (weapon int) (gren vector) (gun vector))
+  "Where the gun HUD's icons are drawn for WEAPON: into GUN and GREN x and y the top left, z and w the
+   width and height of the weapon's icon and of the grenade's (512 x 416 units). The weapon's is the
+   stock icon's box (`bf-draw-rocket-hud`), or the pixel icon fitted in it (`bf-pixel-icon-px`),
+   centered. For a weapon with grenades (`bf-top-grenade-icon`, round 77, the author's drawing) its
+   right end BF_TOP_COUNT_W left of the stock one's, the room for its count: Sig's stock icon itself
+   moved there (`bf-draw-gun-ammo`), Ashelin's pistol against it; and the grenade fitted in
+   BF_TOP_GRENADE_K of the stock box, its right end on the weapon's, just above it, never higher than
+   BF_TOP_MARGIN under the screen's top. Returns #f while the stock icon has no texture (nothing
+   drawn), #t otherwise."
+  (let* ((spr (-> hg sprites 1))
+         (tex (-> spr tex))
+         )
+    (when (and tex (nonzero? tex))
+      (let* ((w (* BF_GUN_ICON_STRETCH (the float (-> tex w)) (-> spr scale-x) (-> *video-params* relative-x-scale)))
+             (h (* (the float (-> tex h)) (-> spr scale-y)))
+             (top? (>= (bf-top-grenade-icon weapon) 0))
+             (right (- (the float (-> hg sprites 0 pos x)) (if top? BF_TOP_COUNT_W 0.0)))
+             (top (the float (-> spr pos y)))
+             (icon (bf-pixel-icon-of weapon))
+             )
+        (cond
+          ((>= icon 0)
+           (let* ((px (bf-pixel-icon-px w h icon))
+                  (dw (* px (bf-pixel-icon-w icon)))
+                  (dh (* (/ px (bf-x-squeeze)) (bf-pixel-icon-h icon)))
+                  )
+             (set-vector! gun (- right (if top? dw (* 0.5 (+ w dw)))) (+ top (* 0.5 (- h dh))) dw dh)
+             )
+           )
+          (else
+            (set-vector! gun (- right w) top w h)
+            )
+          )
+        (when top?
+          (let* ((gi (bf-top-grenade-icon weapon))
+                 (px (bf-pixel-icon-px (* BF_TOP_GRENADE_K w) (* BF_TOP_GRENADE_K h) gi))
+                 (dw (* px (bf-pixel-icon-w gi)))
+                 (dh (* (/ px (bf-x-squeeze)) (bf-pixel-icon-h gi)))
+                 )
+            (set-vector! gren (- right dw) (fmax BF_TOP_MARGIN (- (-> gun y) dh BF_TOP_GAP)) dw dh)
+            )
+          )
+        #t
+        )
+      )
+    )
+  )
+
+(defun bf-weapon-font-color ((weapon int))
+  "The stock font color of WEAPON's ammo on the HUD (round 75, the author's wish: its gun's color): the
+   guards' rifle yellow, the tazer blue; the others are drawn in `bf-weapon-tint`, and in this red
+   (the font's, orange) while empty."
+  (cond
+    ((= weapon BF_WEAPON_RIFLE) (font-color yellow))
+    ((= weapon BF_WEAPON_TAZER) (font-color blue))
+    (else (font-color red))
+    )
+  )
+
+;; The counts' own colors (round 77, the author's wish: a count in its icon's color, which no stock
+;; font color is: the font's red is orange, its pink pale), in the font's units (128 full): the red
+;; guns' icon red and the dark ammo's purple, as measured on the icons in round 75's pictures.
+(define *bf-tint-red* (static-rgba 104 4 4 128))
+(define *bf-tint-purple* (static-rgba 92 60 108 128))
+
+(defun bf-weapon-tint ((weapon int))
+  "The color of WEAPON's ammo count (round 77): the dark ammo's purple for the rockets and the
+   robotguard's grenades, the red guns' red for the grenade launcher, Ashelin's pistols and Sig's red
+   gun; 0 for the stock font color of `bf-weapon-font-color` (the rifle's yellow, the tazer's blue)."
+  (cond
+    ((or (= weapon BF_WEAPON_RIFLE) (= weapon BF_WEAPON_TAZER)) (the-as rgba 0))
+    ((or (= weapon BF_WEAPON_ROCKET) (= weapon BF_WEAPON_BOT_GRENADE)) *bf-tint-purple*)
+    (else *bf-tint-red*)
+    )
+  )
+
+(defun bf-draw-hud-text ((buf dma-buffer) (x float) (y float) (z float) (flags font-flags) (color font-color) (tint rgba))
+  "`*bf-gun-text*` into BUF at X, Y, Z as the gun HUD writes its count (scale 0.4, FLAGS), in COLOR,
+   or in TINT when it is not 0 (round 77): the font's red entry (`*font-work*` color-table 3) holds
+   TINT for the call, draw-string reading the table as it writes the string, then gets its own back."
+  (let ((font (new 'stack 'font-context *font-default-matrix* 0 0 0.0 (font-color default) (font-flags shadow kerning)))
+        (entry (-> *font-work* color-table 3))
+        (keep (-> *font-work* color-table 3 color 0))
+        (tint? (nonzero? tint))
+        )
+    (set-vector! (-> font origin) x y z 1.0)
+    (set! (-> font scale) 0.4)
+    (set! (-> font flags) flags)
+    (set! (-> font color) (if tint? (font-color red) color))
+    (when tint?
+      (dotimes (i 4)
+        (set! (-> entry color i) tint)
+        )
+      )
+    (set-context! *font-work* font)
+    (draw-string *bf-gun-text* buf font)
+    (when tint?
+      (dotimes (i 4)
+        (set! (-> entry color i) keep)
+        )
+      )
+    )
+  (none)
+  )
+
+(defun bf-draw-sig-bar ((buf dma-buffer) (gun vector))
+  "Sig's blast gauge into BUF (round 77, the author's wish; in the health ring's dark eco half in
+   rounds 70 to 76): a horizontal bar at the top right under his rounds (GUN: his weapon icon's box,
+   `bf-gun-boxes`), as wide as it and its count, in the dark ammo's purple, the ammo that refills it a
+   third a pickup (battlefront-player.gc `bf-avatar-dark-ammo`), in a dark track; emptying as his
+   blast charges (`fuel`) and empty after it; brighter when full, his blast ready."
+  (let ((av (the-as bf-avatar (handle->process (-> *bf* avatar)))))
+    (when av
+      (let* ((x0 (-> gun x))
+             (w (+ (-> gun z) BF_TOP_COUNT_W -4.0))
+             (rows (/ (+ BF_TOP_ROUNDS BF_PIP_ROW -1) BF_PIP_ROW))
+             (y (+ (-> gun y) (-> gun w) BF_TOP_GAP (* BF_PIP_DY (the float rows)) BF_TOP_GAP))
+             (level (fmax 0.0 (fmin 1.0 (if (-> av charging?) (* (-> av boost) (- 1.0 (-> av fuel))) (-> av boost)))))
+             (fill (* w level))
+             )
+        (bf-draw-quad buf (+ x0 -1.0) (+ y -1.0) (+ x0 w 1.0) (+ y -1.0) (+ x0 w 1.0) (+ y BF_SIG_BAR_H 1.0) (+ x0 -1.0) (+ y BF_SIG_BAR_H 1.0)
+                      (static-rgba 20 24 34 100)
+                      )
+        (if (< 0.5 fill)
+            (bf-draw-quad buf x0 y (+ x0 fill) y (+ x0 fill) (+ y BF_SIG_BAR_H) x0 (+ y BF_SIG_BAR_H)
+                          (if (<= 1.0 level) (static-rgba 200 120 255 128) (static-rgba 150 80 200 128))
+                          )
+            )
+        )
+      )
+    )
+  (none)
+  )
+
+(defun bf-tazer-level ()
+  "A foot guard's tazer, 0 to 1 (round 68): full once it can strike again, BF_TAZER_RECHARGE after
+   the last strike, on the avatar's clock as `bf-tazer-ready?`; 1.0 with no avatar."
+  (let ((av (the-as bf-avatar (handle->process (-> *bf* avatar)))))
+    (if av
+        (fmax 0.0 (fmin 1.0 (/ (the float (- (-> av clock frame-counter) (-> *bf* tazer-time))) (the float BF_TAZER_RECHARGE))))
+        1.0
+        )
+    )
+  )
+
+(define *bf-tazer-bar-span* (new 'static 'vector)) ;; x: the bar's left end from the gun HUD's sprite 0, z: its width
+(define-extern bf-draw-tazer-bar-at (function dma-buffer hud-gun vector int float float symbol none))
+
+(defun bf-draw-tazer-bar ((buf dma-buffer) (hg hud-gun))
+  "A foot guard's tazer gauge into BUF (round 78, the author's wish: as Sig's blast bar, in place of
+   the health ring's light eco half): a horizontal bar under the gun HUD's weapon icon (HG's, its box
+   from `bf-gun-boxes`), as wide as the rifle's and the launcher's icons, in the tazer's blue (its
+   count's), in a dark track; filling as the tazer recharges (`bf-tazer-level`), brighter when full,
+   the tazer ready. Shown with the tazer in hand only (round 79, the author's wish; whatever the
+   weapon in round 78, under the rifle's or the launcher's column of shells), BF_TAZER_BAR_GAP under
+   its icon. The tazer's stock icon box is narrower and ends at the same right end (sprite 0's x):
+   under it the bar began half way along the icon (run r78-223), so the bar keeps the span the rifle
+   or the launcher gave (`*bf-tazer-bar-span*`, from sprite 0), read while either is in hand."
+  (let* ((gun (new 'stack-no-clear 'vector))
+         (ok? (bf-gun-boxes hg (-> *bf* weapon) (new 'stack-no-clear 'vector) gun))
+         (weapon (-> *bf* weapon))
+         (span *bf-tazer-bar-span*)
+         (sx (the float (-> hg sprites 0 pos x)))
+         )
+    (when (and ok? (!= weapon BF_WEAPON_TAZER))
+      (set! (-> span x) (- (-> gun x) sx))
+      (set! (-> span z) (-> gun z))
+      )
+    ;; the tazer in hand only (round 79)
+    (if (= weapon BF_WEAPON_TAZER)
+        (bf-draw-tazer-bar-at buf hg gun weapon
+                              (if (< 0.0 (-> span z)) (+ sx (-> span x)) (-> gun x))
+                              (if (< 0.0 (-> span z)) (-> span z) (-> gun z))
+                              ok?
+                              )
+        )
+    )
+  (none)
+  )
+
+(defun bf-draw-tazer-bar-at ((buf dma-buffer) (hg hud-gun) (gun vector) (weapon int) (x0 float) (w float) (ok? symbol))
+  "`bf-draw-tazer-bar`'s drawing into BUF: the bar from X0, W wide, BF_TAZER_BAR_GAP under GUN (the
+   tazer's icon box), when OK? (the icon has a texture). HG and WEAPON unused since round 79 (the
+   bar under the rifle's and the launcher's shells). No return value."
+  (let* ((y (+ (-> gun y) (-> gun w) BF_TAZER_BAR_GAP))
+         (level (bf-tazer-level))
+         (fill (* w level))
+         )
+    (when ok?
+      (bf-draw-quad buf (+ x0 -1.0) (+ y -1.0) (+ x0 w 1.0) (+ y -1.0) (+ x0 w 1.0) (+ y BF_SIG_BAR_H 1.0) (+ x0 -1.0) (+ y BF_SIG_BAR_H 1.0)
+                    (static-rgba 20 24 34 100)
+                    )
+      (if (< 0.5 fill)
+          (bf-draw-quad buf x0 y (+ x0 fill) y (+ x0 fill) (+ y BF_SIG_BAR_H) x0 (+ y BF_SIG_BAR_H)
+                        (if (<= 1.0 level) (static-rgba 110 190 255 128) (static-rgba 50 120 220 128))
+                        )
+          )
+      )
+    )
+  (none)
+  )
+
 (defun bf-draw-rocket-hud ((buf dma-buffer))
   "The director's HUD, each frame of a fight: into BUF, a jetpack guard's rocket icon or a
    robotguard's grenade icon (round 38), or Ashelin's red pistol (round 57), in the box of the stock weapon icon the gun HUD shows and
@@ -1081,23 +1433,37 @@
    in two screen shapes (relative-x-scale 1 and 0.53, round 42's tests): its right end at sprite
    0's position, 1.22 times as wide as hud.gc's hud-sprite draw gives sprite 1 (the cause is not
    found). While that HUD is up (not hidden), moving with it as it slides in
-   (`bf-draw-pixel-icon`). Its count and shells are the gun HUD's (`bf-draw-gun-ammo`)."
+   (`bf-draw-pixel-icon`). Its count and shells are the gun HUD's (`bf-draw-gun-ammo`). Sig's red
+   gun 1 shows as the stock icon. Round 75 (the author's wish): Sig's and Ashelin's grenade at the top
+   right, above the weapon icon (`bf-top-grenade-icon`; Sig's left of the icon in rounds 72 to 74),
+   its count drawn on its right by `bf-draw-gun-ammo`. Round 77 (the author's drawing): for those two
+   the grenade and the weapon in a column, their counts on their right (`bf-gun-boxes`), and Sig's
+   blast gauge under his rounds (`bf-draw-sig-bar`)."
   (let ((weapon (bf-gun-hud-weapon)))
-    (when (and *target* (>= (bf-pixel-icon-of weapon) 0))
-      (let ((hg (the-as hud-gun (process-by-name "hud-gun" *target*))))
-        (when (and hg (not (hidden? hg)))
-          (let* ((spr (-> hg sprites 1))
-                 (tex (-> spr tex))
-                 )
-            (when (and tex (nonzero? tex))
-              (let ((w (* BF_GUN_ICON_STRETCH (the float (-> tex w)) (-> spr scale-x) (-> *video-params* relative-x-scale))))
-                (bf-draw-pixel-icon buf (- (the float (-> hg sprites 0 pos x)) w) (the float (-> spr pos y))
-                                    w (* (the float (-> tex h)) (-> spr scale-y))
-                                    (bf-pixel-icon-of weapon)
-                                    )
-                )
-              )
+    (when (and *target* (or (>= (bf-pixel-icon-of weapon) 0) (>= (bf-top-grenade-icon weapon) 0)
+                            ;; a foot guard's tazer bar (round 78, `bf-draw-tazer-bar`)
+                            (bf-guard-class? (-> *bf* class))
+                            )
+               )
+      (let ((hg (the-as hud-gun (process-by-name "hud-gun" *target*)))
+            (gren (new 'stack-no-clear 'vector))
+            (gun (new 'stack-no-clear 'vector))
+            (icon (bf-pixel-icon-of weapon))
+            (gi (bf-top-grenade-icon weapon))
             )
+        (when (and hg (not (hidden? hg)) (bf-gun-boxes hg weapon gren gun))
+          (if (>= icon 0)
+              (bf-draw-pixel-icon buf (-> gun x) (-> gun y) (/ (-> gun z) (bf-pixel-icon-w icon)) icon)
+              )
+          (when (>= gi 0)
+            (bf-draw-pixel-icon buf (-> gren x) (-> gren y) (/ (-> gren z) (bf-pixel-icon-w gi)) gi)
+            (if (= weapon BF_WEAPON_SIG)
+                (bf-draw-sig-bar buf gun)
+                )
+            )
+          (if (bf-guard-class? (-> *bf* class))
+              (bf-draw-tazer-bar buf hg)
+              )
           )
         )
       )
@@ -1107,25 +1473,34 @@
 
 (defun bf-draw-gun-ammo ((this hud-gun) (weapon int))
   "Under the guard's weapon icon, in place of the stock count and shells: the rifle's magazine as 20
-   shells in two columns of 10, full or empty, and \"magazine/reserve\" (20/100); Ashelin's magazine
-   as 10 yellow shells and her grenades as 10 dark ones beside them, and \"magazine/reserve\" (10/150,
-   round 54); the grenades as 5 shells and their count; for the tazer no ammo, only the seconds left while it recharges, in red. Placed as the
-   stock draw places its own (hud-classes.gc hud-gun draw: the shells from the icon's position, 5
-   units apart upward; the text at the spot it gave its string)."
+   shells in two columns of 10, full or empty, and \"magazine/reserve\" (20/100); the grenades as 5
+   shells and their count; the rockets as shells and their count; for the tazer no ammo, only the
+   seconds left while it recharges. Placed as the stock draw places its own (hud-classes.gc hud-gun
+   draw: the shells from the icon's position, 5 units apart upward; the text at the spot it gave its
+   string). Round 75 (the author's wish): the count in its weapon's color. Round 77 (the author's
+   drawing), Sig's and Ashelin's: their grenades \"left/most\" right of the grenade, their magazine
+   \"magazine/reserve\" right of the weapon (Sig's stock icon drawn there, BF_TOP_COUNT_W left of its
+   stock place, `draw` having hidden it), BF_TOP_ROUNDS rounds in rows of BF_PIP_ROW under it
+   (`bf-gun-boxes`); each count in its icon's red or purple (`bf-weapon-tint`), the font's red when
+   empty."
   (let* ((pistol? (= weapon BF_WEAPON_PISTOL))
-         (rifle? (or (= weapon BF_WEAPON_RIFLE) pistol?))
+         (sig? (= weapon BF_WEAPON_SIG))
+         (top? (>= (bf-top-grenade-icon weapon) 0))
+         (rifle? (= weapon BF_WEAPON_RIFLE))
          ;; the rockets and the robotguard's grenades (round 38) count from `*bf*` rockets
          (rocket? (or (= weapon BF_WEAPON_ROCKET) (= weapon BF_WEAPON_BOT_GRENADE)))
          (slots (cond
-                  (pistol? 20)
+                  (top? BF_TOP_ROUNDS)
                   (rifle? BF_MAG_RIFLE)
                   ((= weapon BF_WEAPON_GRENADE) (the int BF_GRENADES))
-                  (rocket? BF_ROCKETS)
+                  (rocket? (if (= (-> *bf* class) BF_CLASS_KREW) BF_KREW_ROCKETS BF_ROCKETS))
                   (else 0)
                   )
                 )
          (full (cond
                  (pistol? (-> *bf* mag BF_WEAPON_PISTOL))
+                 ;; his magazine (round 73)
+                 (sig? (-> *bf* mag BF_WEAPON_SIG))
                  (rifle? (-> *bf* mag BF_WEAPON_RIFLE))
                  ((= weapon BF_WEAPON_GRENADE) (the int (-> *game-info* gun-ammo BF_AMMO_RED)))
                  (rocket? (-> *bf* rockets))
@@ -1133,49 +1508,80 @@
                  )
                )
          (shell (-> this sprites 14))
+         (shell-y (-> this sprites 14 scale-y))
+         (gren (new 'stack-no-clear 'vector))
+         (gun (new 'stack-no-clear 'vector))
+         (boxes? (and top? (bf-gun-boxes this weapon gren gun)))
+         (z (the float (-> this strings 0 pos z)))
          )
     (with-dma-buffer-add-bucket ((buf (-> *display* frames (-> *display* on-screen) global-buf))
                                  (bucket-id hud-draw-hud-alpha)
                                  )
-      (when (> slots 0)
-        ;; the stock offsets for these icons: rifle (yellow) 10 and 7, launcher (red) 23 and -2
-        (set-as-offset-from! shell (-> this sprites 0 pos) (if rifle? -58 -45) (if rifle? 129 120))
-        (set! (-> shell scale-x) 1.0)
+      ;; Sig's stock icon (sprites 0 and 1, its reticle 15), BF_TOP_COUNT_W left of its stock place
+      (when (and boxes? (< (bf-pixel-icon-of weapon) 0))
+        (let ((dx (the int BF_TOP_COUNT_W)))
+          (dotimes (k 3)
+            (let ((spr (-> this sprites (if (= k 2) 15 k))))
+              (-! (-> spr pos x) dx)
+              (draw spr buf (-> this level) #f)
+              (+! (-> spr pos x) dx)
+              )
+            )
+          )
+        )
+      (when (and (> slots 0) (or boxes? (not top?)))
+        (cond
+          (boxes?
+           ;; rows of BF_PIP_ROW rounds under the weapon from its left end (round 77)
+           (set-as-offset-from! shell (-> this sprites 0 pos) 0 0)
+           (set! (-> shell scale-x) BF_PIP_SCALE)
+           (set! (-> shell scale-y) BF_PIP_SCALE)
+           )
+          (else
+            ;; the stock offsets for these icons: rifle (yellow) 10 and 7, launcher (red) 23 and -2
+            (set-as-offset-from! shell (-> this sprites 0 pos) (if rifle? -58 -45) (if rifle? 129 120))
+            (set! (-> shell scale-x) 1.0)
+            )
+          )
         (dotimes (i slots)
-          ;; past 10 shells, a second column beside the first
-          (when (= i 10)
-            (+! (-> shell pos x) 7)
-            (+! (-> shell pos y) 50)
+          (cond
+            (boxes?
+             (set! (-> shell pos x)
+                   (the int (+ (-> gun x) (* BF_PIP_DX (-> *video-params* relative-x-scale) (the float (mod i BF_PIP_ROW)))))
+                   )
+             (set! (-> shell pos y) (the int (+ (-> gun y) (-> gun w) BF_TOP_GAP (* BF_PIP_DY (the float (/ i BF_PIP_ROW))))))
+             )
+            ;; past 10 shells, a second column beside the first
+            ((= i 10)
+             (+! (-> shell pos x) 7)
+             (+! (-> shell pos y) 50)
+             )
             )
           (set! (-> shell tid)
                 (the-as texture-id (cond
-                                     ;; Ashelin: her magazine, then her grenades (round 54)
-                                     ((and pistol? (>= i 10))
-                                      (if (< (- i 10) (-> *bf* rockets))
-                                          (get-texture hud-gun-purple-shell-01 level-default-minimap)
-                                          (get-texture hud-gun-empty-shell-01 level-default-minimap)
-                                          )
-                                      )
                                      ((>= i full) (get-texture hud-gun-empty-shell-01 level-default-minimap))
+                                     ;; Ashelin's red pistols (round 75: yellow until then)
+                                     (pistol? (get-texture hud-gun-red-shell-01 level-default-minimap))
                                      (rifle? (get-texture hud-gun-yellow-shell-01 level-default-minimap))
                                      ;; the robotguard's grenades (round 38) and the jetpack's rockets (round 42, the
                                      ;; author's wish: red until then), the dark ammo they come from
-                                     ((or (= weapon BF_WEAPON_BOT_GRENADE) (= weapon BF_WEAPON_ROCKET))
-                                      (get-texture hud-gun-purple-shell-01 level-default-minimap)
-                                      )
+                                     (rocket? (get-texture hud-gun-purple-shell-01 level-default-minimap))
                                      (else (get-texture hud-gun-red-shell-01 level-default-minimap))
                                      )
                         )
                 )
           (draw shell buf (-> this level) #f)
-          (+! (-> shell pos y) -5)
+          (if (not boxes?)
+              (+! (-> shell pos y) -5)
+              )
           )
         (set! (-> shell scale-x) 0.0)
+        (set! (-> shell scale-y) shell-y)
         )
       (clear *bf-gun-text*)
       (cond
-        (rifle?
-         (format *bf-gun-text* "~D/~D" full (the int (-> *game-info* gun-ammo BF_AMMO_YELLOW)))
+        ((or rifle? top?)
+         (format *bf-gun-text* "~D/~D" full (the int (-> *game-info* gun-ammo (if sig? BF_AMMO_RED BF_AMMO_YELLOW))))
          )
         ((or (= weapon BF_WEAPON_GRENADE) rocket?)
          (format *bf-gun-text* "~D" full)
@@ -1185,19 +1591,36 @@
          )
         )
       (when (nonzero? (length *bf-gun-text*))
-        (let ((font (new 'stack 'font-context *font-default-matrix* 0 0 0.0 (font-color default) (font-flags shadow kerning))))
-          (set-vector! (-> font origin)
-                       (the float (-> this strings 0 pos x))
-                       (the float (-> this strings 0 pos y))
-                       (the float (-> this strings 0 pos z))
-                       1.0
-                       )
-          (set! (-> font scale) 0.4)
-          (set! (-> font flags) (font-flags kerning middle large))
-          (set! (-> font color) (if (or (zero? full) (= weapon BF_WEAPON_TAZER)) (font-color red) (font-color white)))
-          (set-context! *font-work* font)
-          (draw-string *bf-gun-text* buf font)
+        (let ((empty? (and (zero? full) (!= weapon BF_WEAPON_TAZER))))
+          (if boxes?
+              ;; right of the weapon, its middle on the icon's
+              (bf-draw-hud-text buf (+ (-> gun x) (-> gun z) 4.0) (+ (-> gun y) (* 0.5 (-> gun w)) -7.0) z
+                                (font-flags kerning large)
+                                (font-color red)
+                                (if empty? (the-as rgba 0) (bf-weapon-tint weapon))
+                                )
+              (bf-draw-hud-text buf (the float (-> this strings 0 pos x)) (the float (-> this strings 0 pos y)) z
+                                (font-flags kerning middle large)
+                                (if empty? (font-color red) (bf-weapon-font-color weapon))
+                                (if empty? (the-as rgba 0) (bf-weapon-tint weapon))
+                                )
+              )
           )
+        )
+      ;; Sig's and Ashelin's grenades (round 75): "left/most" right of their icon, its middle on the
+      ;; icon's, in the icon's color: Sig's red, Ashelin's purple
+      (when boxes?
+        (clear *bf-gun-text*)
+        (format *bf-gun-text* "~D/~D" (-> *bf* rockets) (bf-top-grenade-most))
+        (bf-draw-hud-text buf (+ (-> gren x) (-> gren z) 4.0) (+ (-> gren y) (* 0.5 (-> gren w)) -7.0) z
+                          (font-flags kerning large)
+                          (font-color red)
+                          (cond
+                            ((zero? (-> *bf* rockets)) (the-as rgba 0))
+                            (sig? *bf-tint-red*)
+                            (else *bf-tint-purple*)
+                            )
+                          )
         )
       )
     )
@@ -1207,7 +1630,9 @@
 (defmethod draw ((this hud-gun))
   "Jak's gun HUD drawn. For a guard's weapon (`bf-gun-hud-weapon`): the stock icon, without its
    stock count and shells (scaled to nothing for the call: they show Jak's own ammo against its
-   stock maximum), then the guard's ammo (`bf-draw-gun-ammo`). Otherwise the stock draw."
+   stock maximum), then the guard's ammo (`bf-draw-gun-ammo`). Otherwise the stock draw. The stock
+   icon is hidden for a pixel-art one (the director draws it, `bf-draw-rocket-hud`) and, since round
+   77, for Sig's, which `bf-draw-gun-ammo` draws further left (`bf-gun-boxes`)."
   (let ((weapon (bf-gun-hud-weapon)))
     (cond
       ((< weapon 0)
@@ -1216,13 +1641,13 @@
       (else
         (let ((text-scale (-> this strings 0 scale))
               (shell-y (-> this sprites 14 scale-y))
+              (hide? (or (>= (bf-pixel-icon-of weapon) 0) (>= (bf-top-grenade-icon weapon) 0)))
               )
           (set! (-> this strings 0 scale) 0.0)
           (set! (-> this sprites 14 scale-y) 0.0)
-          ;; the rockets and the robotguard's grenades: the stock icon see-through (sprites 0 and 1, whose scales the stock draw sets
-          ;; itself) and its reticle (sprite 15, whose color it sets) shrunk to nothing; the director
-          ;; draws the rocket's in its place (`bf-draw-rocket-hud`)
-          (when (>= (bf-pixel-icon-of weapon) 0)
+          ;; the stock icon see-through (sprites 0 and 1, whose scales the stock draw sets itself) and
+          ;; its reticle (sprite 15, whose color it sets) shrunk to nothing
+          (when hide?
             (set! (-> this sprites 0 color w) 0)
             (set! (-> this sprites 1 color w) 0)
             (set! (-> this sprites 15 scale-x) 0.0)
@@ -1230,7 +1655,7 @@
           (*bf-stock-gun-draw* this)
           (set! (-> this strings 0 scale) text-scale)
           (set! (-> this sprites 14 scale-y) shell-y)
-          (when (>= (bf-pixel-icon-of weapon) 0)
+          (when hide?
             (set! (-> this sprites 0 color w) 128)
             (set! (-> this sprites 1 color w) 128)
             (set! (-> this sprites 15 scale-x) 1.0)
@@ -1257,8 +1682,11 @@
       ((not av) -1.0)
       ((or (= class BF_CLASS_BLUE_JETPACK) (= class BF_CLASS_RED_JETPACK)) (-> av fuel))
       ((= class BF_CLASS_SPYDROID) (-> av boost))
-      ;; the Baron's yellow eco (round 44, battlefront-baron.gc), Krew's clones (round 64)
+      ;; the Baron's green eco (round 44, battlefront-baron.gc), Krew's clones (round 64); Sig's blast
+      ;; has its own bar since round 77 (`bf-draw-sig-bar`)
       ((or (= class BF_CLASS_BARON) (= class BF_CLASS_KREW)) (-> av boost))
+      ;; a foot guard's tazer has its own bar since round 78 (`bf-draw-tazer-bar`); in the ring's
+      ;; light eco half in rounds 68 to 77
       ((= class BF_CLASS_ROBOGUARD)
        (let ((since (the float (- (-> av clock frame-counter) (-> av shield-time)))))
          (cond
@@ -1341,12 +1769,36 @@
    1, the left half) in blue and in red. The battle keeps Jak's own light and dark eco at 0. Drawn
    before the ring, as the stock gauges, the ring's windows shape them; a sprite drawn after the
    ring was hidden behind it (seen in game). The spider's blast charge (`bf-nova-charge`, round 39)
-   fills its dark eco gauge in orange."
+   fills its dark eco gauge in orange. The ring's health and dot count (values 0 and 4) are set at
+   once in a fight (round 73, the author's wish: the health given at once): the stock ring steps them
+   one dot each 0.3 s (hud.gc update-values!), so the 16 dots of a respawn took 5 s to show; the ring
+   is drawn before this hook, so it shows them from the next frame."
+  (when (bf-fighting?)
+    (set! (-> hud values 0 current) (-> hud values 0 target))
+    (set! (-> hud values 4 current) (-> hud values 4 target))
+    )
   (let ((av (the-as bf-avatar (handle->process (-> *bf* avatar)))))
     (when (and av (bf-fighting?) (= (-> *bf* class) BF_CLASS_SPYDROID))
       (let ((pulse (+ 0.75 (* 0.25 (sin (degrees (the float (mod (-> *display* game-clock frame-counter) 360))))))))
         (set! (-> hud sprites 2 scale-y) (* -9.7 (bf-nova-charge av)))
         (set-vector! (-> hud sprites 2 color) (the int (* 128.0 pulse)) (the int (* 56.0 pulse)) (the int (* 8.0 pulse)) 128)
+        )
+      )
+    ;; Krew's missiles' gauge (round 68) in the dark eco half: dark eco's purple since round 73 (the
+    ;; author's wish: his missiles run on dark eco), the jetpacks' fuel color; Jak and Daxter's red eco
+    ;; until then
+    (when (and av (bf-fighting?) (= (-> *bf* class) BF_CLASS_KREW))
+      (let ((pulse (+ 0.75 (* 0.25 (sin (degrees (the float (mod (-> *display* game-clock frame-counter) 360))))))))
+        (set! (-> hud sprites 2 scale-y) (* -9.7 (-> av red-eco)))
+        (set-vector! (-> hud sprites 2 color) (the int (* 0.35 255.0 pulse)) (the int (* 25.5 pulse)) (the int (* 0.8 255.0 pulse)) 128)
+        )
+      )
+    ;; the Baron's guard (round 78, battlefront-baron.gc `bf-baron-guard`) in the dark eco half, its
+    ;; time left: a steel blue-white, his sword's
+    (when (and av (bf-fighting?) (= (-> *bf* class) BF_CLASS_BARON))
+      (let ((pulse (+ 0.75 (* 0.25 (sin (degrees (the float (mod (-> *display* game-clock frame-counter) 360))))))))
+        (set! (-> hud sprites 2 scale-y) (* -9.7 (-> av guard-fuel)))
+        (set-vector! (-> hud sprites 2 color) (the int (* 96.0 pulse)) (the int (* 112.0 pulse)) (the int (* 128.0 pulse)) 128)
         )
       )
     )
@@ -1375,8 +1827,9 @@
                (set-vector! (-> hud sprites 1 color) (the int (* 32.0 pulse)) (the int (* 96.0 pulse)) (the int (* 128.0 pulse)) 128)
                )
               ((BF_CLASS_BARON)
-               ;; the Baron's yellow eco (round 44)
-               (set-vector! (-> hud sprites 1 color) (the int (* 128.0 pulse)) (the int (* 112.0 pulse)) (the int (* 8.0 pulse)) 128)
+               ;; the Baron's green eco (round 68, the author's wish; yellow since round 44): Jak and
+               ;; Daxter's green eco
+               (set-vector! (-> hud sprites 1 color) (the int (* 40.0 pulse)) (the int (* 128.0 pulse)) (the int (* 16.0 pulse)) 128)
                )
               ((BF_CLASS_KREW)
                ;; Krew's clones, the hologram's green (round 64)
@@ -2512,20 +2965,21 @@
 (defun bf-draw-boss-bar ((buf dma-buffer))
   "Bottom middle, into BUF: each champion's name and health (battlefront-baron.gc `*bf-boss-hps*` of
    `bf-boss-hp-max`), a bar in a dark track, while he lives within BF_BOSS_BAR_REACH of the player (round
-   49, the author's wish): Baron Praxis's red, Ashelin's blue above it (round 53)."
-  (let ((y 366.0))
+   49, the author's wish): Baron Praxis's red, Ashelin's blue above it (round 53). Round 75, the
+   author's wish: half its size (110 x 4, its name at 0.3; 220 x 8 at 0.42 before)."
+  (let ((y 370.0))
     (dotimes (k 2)
       (let ((team (- 1 k)))
         (when (and *target* (handle->process (-> *bf-boss-ref* champ team)) (< 0.0 (-> *bf-boss-hps* team))
                    (< (vector-vector-distance (-> *bf-boss-pos* team) (-> *target* control trans)) BF_BOSS_BAR_REACH)
                    )
-          (let* ((w 220.0)
+          (let* ((w 110.0)
                  (x0 (- 256.0 (* 0.5 w)))
-                 (h 8.0)
+                 (h 4.0)
                  (fill (* w (fmax 0.0 (fmin 1.0 (/ (-> *bf-boss-hps* team) (bf-boss-hp-max team))))))
                  )
-            (bf-draw-text buf (if (= team BF_TEAM_KG) "BARON PRAXIS" "ASHELIN") 0.0 (- y 15.0) 0.42 (bf-team-color team) #t)
-            (bf-draw-quad buf (+ x0 -2.0) (+ y -2.0) (+ x0 w 2.0) (+ y -2.0) (+ x0 w 2.0) (+ y h 2.0) (+ x0 -2.0) (+ y h 2.0)
+            (bf-draw-text buf (if (= team BF_TEAM_KG) "BARON PRAXIS" "ASHELIN") 0.0 (- y 11.0) 0.3 (bf-team-color team) #t)
+            (bf-draw-quad buf (+ x0 -1.0) (+ y -1.0) (+ x0 w 1.0) (+ y -1.0) (+ x0 w 1.0) (+ y h 1.0) (+ x0 -1.0) (+ y h 1.0)
                           (static-rgba 20 24 34 100)
                           )
             (if (< 0.5 fill)
@@ -2534,7 +2988,7 @@
                               )
                 )
             )
-          (set! y (+ y -30.0))
+          (set! y (+ y -20.0))
           )
         )
       )
@@ -2587,7 +3041,7 @@
 
 (defbehavior bf-draw-hud bf-director ()
   "The reserves (`bf-draw-reserves`), the L3 overlay (`bf-draw-overlay`, the game's minimap hidden
-   meanwhile) or the respawn page, the
+   meanwhile, the units alive, `bf-draw-alive`) or the respawn page, the
    warnings of the fight, the countdown of a dead player, and the crosshair. The class's gun and ammo are in the stock gun HUD
    (hud-gun `update-values!` and `draw` above)."
   ;; L3: the whole map, round as in the menus, under the HUD
@@ -2599,7 +3053,10 @@
     ;; a jetpack guard's rocket icon or a robotguard's grenade in the gun HUD
     (bf-draw-rocket-hud buf)
     (bf-draw-reserves buf)
-    (bf-draw-alive buf)
+    ;; the units alive with the L3 overlay alone (round 73, the author's wish; always until then)
+    (if (-> *bf* overlay?)
+        (bf-draw-alive buf)
+        )
     (bf-draw-boss-bar buf)
     (bf-draw-artifact-bar buf)
     (bf-draw-points-hud buf)
@@ -2662,11 +3119,12 @@
    grenades (BF_GRENADES, his red ammo). The tazer needs none; Jak's blue ammo goes, so a blue
    pickup alone recharges it, and his dark ammo, so a dark pickup alone gives a jetpack rockets
    (battlefront-player.gc `bf-avatar-moves`). Ashelin carries 150 rounds besides her magazine (round
-   54, battlefront-ashelin.gc BF_ASH_RESERVE), the guards' rifle 100."
+   54, battlefront-ashelin.gc BF_ASH_RESERVE), the guards' rifle 100. Sig's red ammo is his shots,
+   BF_SIG_SHOTS (round 72)."
   (set! (-> *game-info* gun-ammo BF_AMMO_YELLOW) (if (= (-> *bf* class) BF_CLASS_ASHELIN) 150.0 BF_RESERVE_RIFLE))
   (set! (-> *game-info* gun-ammo BF_AMMO_BLUE) 0.0)
   (set! (-> *game-info* gun-ammo BF_AMMO_DARK) 0.0)
-  (set! (-> *game-info* gun-ammo BF_AMMO_RED) BF_GRENADES)
+  (set! (-> *game-info* gun-ammo BF_AMMO_RED) (if (= (-> *bf* class) BF_CLASS_SIG) BF_SIG_SHOTS BF_GRENADES))
   (bf-refill-mags)
   (none)
   )
@@ -2683,6 +3141,30 @@
       )
     )
   (none)
+  )
+
+;; A battle's music at its fiercest level (round 77, `bf-battle-music`'s caller): the game reads
+;; four levels off 'sound-excitement, a quarter each (settings.gc), 0.75 to 0.99 the last
+(defconstant BF_MUSIC_EXCITEMENT 0.8)
+
+(define *bf-battle-musics*
+  (new 'static 'boxed-array :type symbol
+    'portattk  ;; the Krimzon Guard's assault on the city (assault-task.gc, ctyport-attack.gc)
+    'ruinsatk  ;; the attack in the ruins (rubble-attack.gc)
+    'wasdefnd  ;; Spargus's defense (wasdef-manager.gc)
+    'cityfi    ;; the city's last fights (bombbot.gc, cty-destroy-grid.gc)
+    'hijack    ;; the eco tank's hijack (cty-hijack.gc)
+    )
+  )
+
+(defun bf-battle-music ()
+  "The music of a new battle (round 74, the author's wish: a fight music at random among five): one of
+   `*bf-battle-musics*`, the game's own fight musics, its name printed. Returns its symbol, the
+   'music setting's value."
+  (let ((m (-> *bf-battle-musics* (rand-vu-int-count (-> *bf-battle-musics* length)))))
+    (format 0 "battlefront: battle music ~A~%" m)
+    m
+    )
   )
 
 (defbehavior bf-start-battle! bf-director ((zone int) (team int) (class int))
@@ -2710,9 +3192,10 @@
         (set! (-> *bf* weapon) BF_WEAPON_RIFLE)
         (set! (-> *bf* redraw?) #f)
         (set! (-> *bf* shield?) #f)
-        (set! (-> *bf* guard?) #f)
         (set! (-> *bf* drop-count) 0)
         (set! (-> *bf* winner) BF_TEAM_NONE)
+        ;; Spargus's Oracle stood again, a restart's too (round 71, battlefront-artifact.gc)
+        (bf-artifact-reset!)
         (set! (-> *bf* kills) 0)
         (set! (-> *bf* combat-time) 0)
         (set! (-> *bf* respawn-at) -1)
@@ -2720,11 +3203,10 @@
         (set! (-> *bf* redeploy-ok?) #f)
         (set! (-> *bf* tazer-time) 0)
         ;; the configuration page's settings (`*bf-config*`; BF_RESERVE units a side until round 28)
+        ;; in Spargus too: the Krimzon Guard's tickets, the Freedom League having none (round 72, the
+        ;; author's report: the setup's units had no effect there; rounds 59 to 71 capped them at 500,
+        ;; Unlimited included, and 500 was the setup's default)
         (set! (-> *bf* reserve-max) (-> *bf-config* units))
-        ;; Spargus's at most BF_SPARGUS_UNITS a side, unlimited too (round 59, the author's wish)
-        (if (and (= zone BF_ZONE_SPARGUS) (or (zero? (-> *bf* reserve-max)) (< BF_SPARGUS_UNITS (-> *bf* reserve-max))))
-            (set! (-> *bf* reserve-max) BF_SPARGUS_UNITS)
-            )
         (set! (-> *bf* time-limit) (-> *bf-config* minutes))
         (set! (-> *bf* victory) (-> *bf-config* victory))
         (set! (-> *bf* hold-team) BF_TEAM_NONE)
@@ -2743,6 +3225,8 @@
         (set! (-> *bf* dark-saved) (-> *game-info* eco-pill-dark))
         (set! (-> *game-info* eco-pill-dark) 0.0)
         (set! (-> *game-info* eco-pill-light) 0.0)
+        ;; the green eco pickups dimmed for the battle (round 70)
+        (bf-green-eco-dim! #t)
         ;; the endless dark eco secret refills Jak's every frame (powerups.gc target-eco-process):
         ;; it would keep the jetpacks full, so it is off during the battle
         (set! (-> *bf* endless-dark?) (logtest? (-> *game-info* secrets) (game-secrets endless-dark)))
@@ -2806,10 +3290,22 @@
         ;; no stock first-person look around on R3 (logic-target.gc): the camera is the class's
         ;; over the shoulder; L3 shows the battle's overlay (`bf-draw-overlay`)
         (set-setting! 'allow-look-around #f 0.0 0)
-        ;; the city's war music everywhere (the game's own for its assaults on the city: assault-task.gc,
-        ;; ctyport-attack.gc), in place of each district's
+        ;; a war music everywhere, in place of each district's: one of the game's fight musics at
+        ;; random, a new one each battle (`bf-battle-music`, round 74; the port's assault alone before)
         (remove-setting! 'music)
-        (set-setting! 'music 'portattk 0.0 0)
+        (set-setting! 'music (bf-battle-music) 0.0 0)
+        ;; played as a fight's (round 77, the author's wish: fight music alone): each music has four
+        ;; levels, calm to fierce, chosen by the 'sound-excitement setting (settings.gc, the music's
+        ;; midi register 2), which only Jak's own fights raise (logic-target.gc, his excitement): a
+        ;; class or a champion leaves him out of them, and the music stayed on its calm level.
+        ;; BF_MUSIC_EXCITEMENT holds it on its fiercest for the whole battle
+        (remove-setting! 'sound-excitement)
+        (set-setting! 'sound-excitement 'abs BF_MUSIC_EXCITEMENT 0)
+        ;; round 75: the music lower, the effects louder (BF_MUSIC_MIX, BF_SFX_MIX)
+        (remove-setting! 'music-volume)
+        (remove-setting! 'sfx-volume)
+        (set-setting! 'music-volume 'rel BF_MUSIC_MIX 0)
+        (set-setting! 'sfx-volume 'rel BF_SFX_MIX 0)
         (apply-settings *setting-control*)
         (bf-avatar-kill)
         (bf-set-phase! BF_PHASE_DEPLOY)
@@ -2857,6 +3353,7 @@
     )
   (set! (-> *game-info* eco-pill-light) (-> *bf* light-saved))
   (set! (-> *game-info* eco-pill-dark) (-> *bf* dark-saved))
+  (bf-green-eco-dim! #f)
   (if (-> *bf* endless-dark?)
       (logior! (-> *game-info* secrets) (game-secrets endless-dark))
       )
@@ -3067,6 +3564,12 @@
     (remove-setting! 'disable-parking-spots?)
     (remove-setting! 'allow-look-around)
     (remove-setting! 'music)
+    (remove-setting! 'sound-excitement)
+    (remove-setting! 'music-volume)
+    (remove-setting! 'sfx-volume)
+    ;; round 75: pickups on again (`bf-drop-airborne!`)
+    (remove-setting! 'pickups)
+    (set! *bf-drops-off?* #f)
     (apply-settings *setting-control*)
     ;; respawn at the current continue (the side's spawn) the way a death does: every unit of the
     ;; battle is replaced by a stock one
@@ -3283,7 +3786,8 @@
 
 (defbehavior bf-force-field-spark bf-director ((pos vector))
   "Sparks of Light Jak's shield at POS, where Jak meets the force field (every 0.15 s at most), and
-   its sound every 0.6 s."
+   its sound every 0.6 s (the mod's bf-shield-hit, round 71: the stock shield-hit is in Light Jak's
+   mode bank alone)."
   (when (time-elapsed? (-> self field-time) (seconds 0.15))
     (set-time! (-> self field-time))
     (vector-copy! (-> *launch-matrix* trans) pos)
@@ -3293,7 +3797,7 @@
         )
     (when (time-elapsed? (-> self field-sound) (seconds 0.6))
       (set-time! (-> self field-sound))
-      (sound-play "shield-hit")
+      (sound-play "bf-shield-hit")
       )
     )
   (none)
@@ -3651,7 +4155,37 @@
                             )
   )
 
+;; The green eco pickups the fallen units leave the Baron (round 70, the author's report: "too bright at
+;; times"): Jak 3's own green eco (collectables-part.gc group-eco-green, 129) is additive puffs
+;; (part 441, alpha 24, green up to 256), dots (442, alpha 64) and yellow sparks (443, alpha 48)
+;; circling it, whose overlaps flare up. During a battle their alpha is halved; the stock values come
+;; back after it.
+(defun bf-green-eco-dim! ((on? symbol))
+  "Dim (ON? #t) or restore (#f) the stock green eco pickup's particles (`bf-part-spec!` on parts 441 to
+   443). Called at the start and the end of a battle. With them, the red gun 1's shot (Sig's scatter
+   blast, battlefront-sig.gc, round 70, the author's wish \"a rather purple effect\") turned purple:
+   its beam (part 213, yellow) and its flash's two glows (214 and 215, yellow and orange); Jak fires
+   no gun during a battle."
+  (bf-part-spec! 441 (sp-field-id spt-a) (if on? 12.0 24.0))
+  (bf-part-spec! 442 (sp-field-id spt-a) (if on? 32.0 64.0))
+  (bf-part-spec! 443 (sp-field-id spt-a) (if on? 24.0 48.0))
+  (bf-part-spec! 213 (sp-field-id spt-r) (if on? 150.0 128.0))
+  (bf-part-spec! 213 (sp-field-id spt-g) (if on? 40.0 128.0))
+  (bf-part-spec! 213 (sp-field-id spt-b) (if on? 255.0 0.0))
+  (bf-part-spec! 214 (sp-field-id spt-r) (if on? 200.0 255.0))
+  (bf-part-spec! 214 (sp-field-id spt-g) (if on? 80.0 255.0))
+  (bf-part-spec! 214 (sp-field-id spt-b) (if on? 255.0 0.0))
+  (bf-part-spec! 215 (sp-field-id spt-r) (if on? 170.0 255.0))
+  (bf-part-spec! 215 (sp-field-id spt-g) (if on? 40.0 128.0))
+  (bf-part-spec! 215 (sp-field-id spt-b) (if on? 255.0 0.0))
+  (none)
+  )
+
 (define-perm *bf-stock-verify-pickup-type* (function pickup-type pickup-type) verify-pickup-type)
+
+;; #t while the director spawns the battle's own pickups (`bf-spawn-drops`): during a fight they alone
+;; are born (round 73, `verify-pickup-type`).
+(define *bf-own-drop?* #f)
 
 (defun verify-pickup-type ((arg0 pickup-type))
   "The pickup a type turns into (collectables.gc): red, blue and dark ammo become yellow when the
@@ -3659,10 +4193,23 @@
    the tazer's recharge and a jetpack's rockets (`bf-queue-drop`), whatever guns the save has. A
    random ammo pickup (pickup-type ammo-random, 43) that reaches a pickup's birth unresolved is
    none during a battle: birth-pickup-at-point has no case for it and printed \"ERROR: unknown type
-   of eco 43\" (the author's report, round 49); the battle leaves its own pickups."
+   of eco 43\" (the author's report, round 49); the battle leaves its own pickups. Dark eco (round 70,
+   the author's report: it showed for every class) is none during a battle for a class that has no
+   use for it (`bf-class-eco-drop` other than dark eco's 0): the stock units' facts drop it at random
+   (collectables.gc drop-pickup, eco-pill-random and ammo-dark-light-random).
+   Round 73 (the author's wishes: only pickups that suit the player's class, and none from a unit he
+   did not kill): during a fight every pickup but the battle's own (`*bf-own-drop?*`, set while
+   `bf-spawn-drops` spawns them) is none. The units' own facts dropped dark eco, yellow ammo and
+   health from every death, whoever killed them and whatever the class."
   (cond
     ((not (bf-active?))
      (*bf-stock-verify-pickup-type* arg0)
+     )
+    ((and (bf-fighting?) (not *bf-own-drop?*))
+     (pickup-type none)
+     )
+    ((and (= arg0 (pickup-type eco-pill-dark)) (!= (bf-class-eco-drop (-> *bf* class)) 0))
+     (pickup-type none)
      )
     ((or (= arg0 (pickup-type ammo-red)) (= arg0 (pickup-type ammo-blue)) (= arg0 (pickup-type ammo-dark)))
      arg0
@@ -3700,6 +4247,100 @@
     )
   )
 
+;; The pickups the battle left (round 73, the author's wish: they come to the player when he is near):
+;; their handles, the newest over the oldest once full (`bf-spawn-drops`, `bf-drop-magnet`).
+(defconstant BF_DROP_KEPT 64)
+(defconstant BF_DROP_MAGNET (meters 8)) ;; a pickup this near the player flies to him
+(defconstant BF_DROP_AUTO_WAIT (seconds 0.4)) ;; Krew's and the jetpacks' pickups fly to them this long after they pop up (round 77)
+
+(deftype bf-drop-live (structure)
+  ((drop  handle BF_DROP_KEPT)
+   (next  int32)
+   )
+  )
+
+(define *bf-drop-live* (new 'static 'bf-drop-live))
+(dotimes (i BF_DROP_KEPT)
+  (set! (-> *bf-drop-live* drop i) (the-as handle #f))
+  )
+
+(defun bf-drop-keep! ((proc process))
+  "Keep pickup PROC, just born, for the magnet (`*bf-drop-live*`)."
+  (let ((k (-> *bf-drop-live* next)))
+    (set! (-> *bf-drop-live* drop k) (process->handle proc))
+    (set! (-> *bf-drop-live* next) (mod (+ k 1) BF_DROP_KEPT))
+    )
+  (none)
+  )
+
+(defconstant BF_DROP_REACH_UP (meters 3)) ;; higher than this over the ground, the player takes no pickup
+
+(defun bf-drop-auto? ()
+  "#t for a class whose kills' pickups come to it wherever it is, in the air too (round 77, the author's
+   wish): Krew and the jetpack guards, who fight from the air."
+  (let ((class (-> *bf* class)))
+    (or (= class BF_CLASS_KREW) (= class BF_CLASS_BLUE_JETPACK) (= class BF_CLASS_RED_JETPACK))
+    )
+  )
+
+(defbehavior bf-drop-airborne! bf-director ()
+  "Every frame of a fight (round 75, the author's report: a player in the air, a jetpack guard or Krew,
+   took the pickups of the units he killed): while Jak is more than BF_DROP_REACH_UP over the ground
+   under him (`bf-ground-under`), the stock 'pickups setting is off, which every pickup checks before
+   it is taken (collectables.gc: a touch, the dark eco pills' own pull at 8 m) and the magnet skips
+   (`bf-drop-magnet`); on again once he is down, the pickups waiting where they fell. Returns #t while
+   it is off. Side effects: the director's 'pickups setting, `*bf-drops-off?*`.
+   Round 77 (the author's wish): never for Krew and the jetpack guards (`bf-drop-auto?`), whose pickups
+   come to them in the air."
+  (let ((up? (if (and *target*
+                      (not (bf-drop-auto?))
+                      (not (focus-test? *target* dead))
+                      (< BF_DROP_REACH_UP (- (-> *target* control trans y) (bf-ground-under (-> *target* control trans))))
+                      )
+                 #t
+                 #f
+                 )
+             )
+        )
+    (when (!= up? *bf-drops-off?*)
+      (set! *bf-drops-off?* up?)
+      (if up?
+          (set-setting! 'pickups #f 0.0 0)
+          (remove-setting! 'pickups)
+          )
+      )
+    up?
+    )
+  )
+
+(defun bf-drop-magnet ()
+  "Every frame of a fight: each pickup the battle left within BF_DROP_MAGNET of the player is sent the
+   stock 'suck (collectables.gc collectable-standard-event-handler, the state the suck-in-all cheat
+   and Jak 1's blue eco use): it flies into Jak, who takes it. Once sent, its handle is dropped. Jak
+   stands under the class model, so the model is where it goes. None while he is up in the air
+   (`bf-drop-airborne!`, round 75).
+   Round 77 (the author's wish): Krew and the jetpack guards (`bf-drop-auto?`) take every pickup their
+   kills leave as it lands, wherever they are: each one is sent once BF_DROP_AUTO_WAIT old."
+  (when (and *target* (not (focus-test? *target* dead)) (not *bf-drops-off?*))
+    (dotimes (i BF_DROP_KEPT)
+      (let ((col (the-as collectable (handle->process (-> *bf-drop-live* drop i)))))
+        (cond
+          ((not col)
+           (set! (-> *bf-drop-live* drop i) (the-as handle #f))
+           )
+          ((or (and (bf-drop-auto?) (time-elapsed? (-> col birth-time) BF_DROP_AUTO_WAIT))
+               (< (vector-vector-distance (-> col root trans) (-> *target* control trans)) BF_DROP_MAGNET)
+               )
+           (send-event col 'suck *target*)
+           (set! (-> *bf-drop-live* drop i) (the-as handle #f))
+           )
+          )
+        )
+      )
+    )
+  (none)
+  )
+
 (defbehavior bf-spawn-drops bf-director ()
   "Spawn the pickups the dead units left (battlefront-h.gc `bf-queue-drop`): the stock ammo, health
    and dark eco pickups, which give Jak ammo and health the stock way, each gone BF_DROP_LIFE after
@@ -3713,7 +4354,9 @@
     (let ((pos (vector-copy! (new 'stack-no-clear 'vector) (-> *bf* drop-pos i))))
       (+! (-> pos y) (meters 1))
       (let ((kind (the-as pickup-type (-> *bf* drop-kind i))))
+        (set! *bf-own-drop?* #t)
         (birth-pickup-at-point pos kind (if (= kind (pickup-type eco-pill-dark)) 6.0 1.0) #t *entity-pool* *bf-drop-fact*)
+        (set! *bf-own-drop?* #f)
         )
       ;; the pickups just born head *entity-pool*'s children (gkernel.gc change-parent puts a new
       ;; child first), their base where they were born; an ammo pickup also takes no fade time
@@ -3727,6 +4370,10 @@
                     )
           (set! (-> (the-as collectable (-> p 0)) base y) y)
           (set! (-> (the-as collectable (-> p 0)) fadeout-timeout) BF_DROP_LIFE)
+          ;; round 68: green and red eco hum as in Jak 1 (blue too since round 73)
+          (bf-eco-idle-sound! (the-as collectable (-> p 0)) (the-as pickup-type (-> *bf* drop-kind i)))
+          ;; round 73: kept for the magnet (`bf-drop-magnet`)
+          (bf-drop-keep! (the-as process (-> p 0)))
           (set! p (-> p 0 brother))
           )
         )
@@ -3897,9 +4544,36 @@
   (set! (-> *bf* respawn-pick) -1)
   (bf-black-set! #f)
   (false! *popup-menu-open*)
-  (if (bf-progress-on?)
-      (set-next-state (-> *progress-process* 0) 'go-away 0)
-      )
+  (when (bf-progress-on?)
+    (set-next-state (-> *progress-process* 0) 'go-away 0)
+    ;; out at once (round 74): its slide out ends this frame, its clip at the next (`bf-fast-close-update`)
+    (set! (-> *progress-process* 0 menu-transition) 1.0)
+    (set! *bf-fast-close* #t)
+    )
+  (none)
+  )
+
+(defun bf-switch-side! ()
+  "The pause page's Change side (round 68, the author's wish): the player goes over to the other side
+   in the battle, as the class in the same row of its class page (a guard stays a guard, the Baron
+   becomes Ashelin; past its last row, its first), his respawn point its base, his death without a wait
+   and his respawn there at once (`bf-target-death`'s free redeploy: no unit lost). Everything that
+   tells sides apart reads `*bf*` team: the units take him as theirs or as a foe from that frame on."
+  (let* ((old (-> *bf* team))
+         (new (if (= old BF_TEAM_FF) BF_TEAM_KG BF_TEAM_FF))
+         (row (bf-class-row old (-> *bf* class)))
+         )
+    (format 0 "battlefront: change side ~D -> ~D, class ~D~%" old new (-> *bf* class))
+    (set! (-> *bf* team) new)
+    (if (or (< row 0) (>= row (bf-class-count)))
+        (set! row 0)
+        )
+    (set! (-> *bf* class) (bf-row-class new row))
+    (set! (-> *bf* weapon) BF_WEAPON_RIFLE)
+    (set! (-> *bf* respawn-point) new)
+    (set! (-> *bf* respawn-choice) new)
+    (send-event *target* 'change-state target-death 'bf-redeploy)
+    )
   (none)
   )
 
@@ -4047,6 +4721,19 @@
        ;; Controls: the player's class first
        (bf-open-page BF_PAGE_CONTROLS)
        (set! (-> self help-kind) (bf-help-kind-of (-> *bf* class)))
+       )
+      ((and (= page BF_PAGE_PAUSE) (= i BF_PAUSE_SOUND))
+       ;; Sound (round 75): the START menu's own Sound page over the pause page, which its Back
+       ;; (Triangle) shows again (the menu's state stack, `push-state`); the page stays open meanwhile
+       ;; (`bf-sound-page-on?`)
+       (when (bf-progress-on?)
+         (push-state (-> *progress-process* 0))
+         (set-next-state (-> *progress-process* 0) 'sound-options 0)
+         ;; X used here, as the menu's own choices do (progress.gc): the Sound page saw it too and
+         ;; opened with its first slider being set, where Triangle only ends the setting (smoke test)
+         (logclear! (-> *cpad-list* cpads 0 button0-abs 0) (pad-buttons confirm))
+         (logclear! (-> *cpad-list* cpads 0 button0-rel 0) (pad-buttons confirm))
+         )
        )
       ((= page BF_PAGE_CONTROLS)
        (bf-menu-back)
@@ -4222,7 +4909,8 @@
    takes it (`bf-draw-point-mark`), Jak in white; before one, where `*bf-point-defs*` puts them,
    the bases in their side's color and the control points grey. The point PICK (-1 none) ringed in
    blinking yellow. Spargus (the destruction of an objective) shows the artifact's mark alone, a camp
-   only when picked (round 58, the author's wish)."
+   only when picked (round 58, the author's wish). Each champion alive shows bigger than a unit, in a
+   white ring (round 75)."
   ;; out of a battle, the zone shown is the one picked or under the cursor: its points
   (if (not (bf-active?))
       (bf-zone-select! zone)
@@ -4243,6 +4931,18 @@
                           (bf-rgba-k (if (= (-> *bf-unit-dots* team d) BF_TEAM_FF) (static-rgba 60 150 255 128) (static-rgba 255 60 60 128)) alpha)
                           )
             )
+        )
+      ;; each champion alive, bigger than a unit (round 75, the author's wish): a disc of his side's
+      ;; color in a white ring
+      (dotimes (team 2)
+        (when (and (handle->process (-> *bf-boss-ref* champ team)) (< 0.0 (-> *bf-boss-hps* team))
+                   (bf-zone-xy zone (-> *bf-boss-pos* team) at)
+                   )
+          (bf-draw-disc buf (-> at x) (-> at y) 3.6 (bf-rgba-k (static-rgba 255 255 255 128) alpha))
+          (bf-draw-disc buf (-> at x) (-> at y) 2.7
+                        (bf-rgba-k (if (= team BF_TEAM_FF) (static-rgba 60 150 255 128) (static-rgba 255 60 60 128)) alpha)
+                        )
+          )
         )
       )
     (dotimes (i (-> *bf-point-defs* length))
@@ -4652,12 +5352,11 @@
   )
 
 (defun bf-draw-result-page ((buf dma-buffer))
-  "A side has won: VICTORY or DEFEAT, the winner and both sides' losses; X leaves the battle."
-  (let ((won? (= (-> *bf* winner) (-> *bf* team))))
+  "A side has won: the winner and both sides' losses under the title (Victory or Defeat, a picture in
+   its own bucket, `bf-draw-result-title`); X leaves the battle."
+  (begin
     (bf-pheader buf "Battlefront")
-    (bf-ptext buf (if won? (bf-tr "VICTORY" "VICTOIRE") (bf-tr "DEFEAT" "DÉFAITE")) (bf-fx 0.5) (bf-fy 0.14) 1.1
-              (if won? (font-color green) (font-color red)) #t (-> *bf-frame* w)
-              )
+    ;; the title, Victory or Defeat, is a picture drawn after the page (`bf-draw-result-title`)
     (clear *bf-text*)
     (format *bf-text* (bf-tr "~S win" "Victoire : ~S") (bf-team-name (max 0 (-> *bf* winner))))
     (bf-ptext buf *bf-text* (bf-fx 0.5) (bf-fy 0.44) 0.5 (font-color font-color-33) #t (-> *bf-frame* w))
@@ -4734,13 +5433,19 @@
           )
         )
       )
+    ;; the result page's title, a picture in its own bucket (`bf-draw-result-title`, round 79)
+    (if (= (-> self page) BF_PAGE_RESULT)
+        (bf-draw-result-title (= (-> *bf* winner) (-> *bf* team)))
+        )
     ;; the class page's picture, in its own bucket (`bf-draw-portrait`)
     (if (= (-> self page) BF_PAGE_CLASS)
         ;; the page's slot: side times 4 plus row, Ashelin (the Freedom League's row 4) slot 9,
-        ;; Krew (the Krimzon Guard's row 5, round 64) slot 10
+        ;; Krew (the Krimzon Guard's row 5, round 64) slot 10, Sig (the Freedom League's row 5, round
+        ;; 70) slot 11
         (bf-draw-portrait (cond
                             ((and (= (-> self pick-team) BF_TEAM_FF) (= (-> self pick-class) 4)) 9)
                             ((and (= (-> self pick-team) BF_TEAM_KG) (= (-> self pick-class) 5)) 10)
+                            ((and (= (-> self pick-team) BF_TEAM_FF) (= (-> self pick-class) 5)) 11)
                             (else (+ (* (-> self pick-team) 4) (-> self pick-class)))
                             )
                           (+ (bf-fx BF_CLASS_HOLE_X0) 3.0)
@@ -4834,7 +5539,10 @@
      )
     (else
       (bf-menu-draw)
+      ;; the START menu closed under the page (START, Resume): the page goes, unless the menu shows its
+      ;; own Sound page over the pause page (round 75)
       (when (and (not (bf-progress-on?))
+                 (not (bf-sound-page-on?))
                  (< (seconds 0.5) (- (-> *display* real-clock frame-counter) (-> self page-time)))
                  )
         (cond
@@ -4862,6 +5570,13 @@
   (if (-> *bf-black* on?)
       (iterate-process-tree *active-pool* (the-as (function object object) bf-black-hide) *kernel-context*)
       )
+  ;; Jak hidden on the loading page too (round 73, the author's report: Jak seen while a level loads;
+  ;; `bf-black-hide` leaves him drawn), his bones still computed each frame (battlefront-player.gc
+  ;; `bf-target-bones!`): a hidden Jak's bones and collision stay put, and he fell through the ground
+  (when (and *target* (!= (-> *bf* class) BF_CLASS_JAK))
+    (logior! (-> *target* draw status) (draw-control-status no-draw))
+    (bf-target-bones!)
+    )
   (cond
     ((bf-zone-ready?)
      (when (not (-> self prepared?))
@@ -5247,6 +5962,7 @@
 
 (defbehavior bf-director-update bf-director ()
   "One frame of the battle."
+  (bf-fast-close-update)
   (bf-stock-counters-hide! (bf-fighting?))
   (if (bf-active?)
       (bf-clear-orbs-and-crates)
@@ -5323,6 +6039,13 @@
              )
          )
        )
+      ((and (= req BF_REQ_SWITCH) (bf-can-open-menu?))
+       (set! *bf-request* BF_REQ_NONE)
+       (when (bf-can-redeploy?)
+         (bf-switch-side!)
+         (set! (-> self pick-team) (-> *bf* team))
+         )
+       )
       ((and (= req BF_REQ_REDEPLOY) (bf-can-open-menu?))
        (set! *bf-request* BF_REQ_NONE)
        ;; the respawn page at once (`bf-target-death`'s redeploy modes): free out of combat
@@ -5372,7 +6095,11 @@
           )
         )
        (else
-         (bf-city-call BF_CITY_UPDATE)
+         ;; no reinforcements once the Oracle blew up (round 73, `bf-nuke-on?`): its wave kills every
+         ;; unit, none comes down after it
+         (if (not (bf-nuke-on?))
+             (bf-city-call BF_CITY_UPDATE)
+             )
          (bf-update-points)
          (bf-check-victory)
          (bf-draw-points)
@@ -5417,6 +6144,8 @@
            (set! (-> *bf* redeploy-ok?) (and (bf-can-redeploy?) (bf-out-of-combat?)))
            (bf-keep-in-zone)
            (bf-spawn-drops)
+           (bf-drop-airborne!)
+           (bf-drop-magnet)
            )
          ;; the HUD under no page
          (when (= (-> self page) BF_PAGE_NONE)
@@ -5519,9 +6248,9 @@
         ((BF_CLASS_SPYDROID)
          (sound-play "spydroid-jabber" :position (-> *target* control trans))
          )
-        ((BF_CLASS_ASHELIN BF_CLASS_KREW)
+        ((BF_CLASS_ASHELIN BF_CLASS_KREW BF_CLASS_SIG)
          ;; none: her own cries are in Spargus's banks, the guards' voice is a man's (round 53);
-         ;; Krew's are in Jak 2's (round 64)
+         ;; Krew's and Sig's are in Jak 2's (rounds 64 and 70)
          0
          )
         (else
@@ -5614,10 +6343,20 @@
              sound-play-by-spec
              )
 
+(defun bf-jak-muted? ((proc process))
+  "#t when PROC is Jak with no class model up in a battle (round 73, the author's report: Jak heard
+   falling to the ground): a deployment's loading, a respawn before his class model is drawn. His
+   own sounds are silent then (`sound-play-by-spec`, `sound-play-by-name`)."
+  (and (= proc *target*) (bf-active?) (!= (-> *bf* class) BF_CLASS_JAK) (not (bf-avatar-alive?)))
+  )
+
 (defbehavior sound-play-by-spec process-drawable ((spec sound-spec) (id sound-id) (trans vector))
   "Every sound played from a sound spec (the effects': a unit's steps...). During a fight, one of
-   anything but Jak goes only when `bf-sound-allowed?` lets it; else the stock player."
-  (if (and (bf-fighting?) (!= self *target*) (not (bf-sound-allowed? (the-as vector (bf-sound-pos self trans)))))
+   anything but Jak goes only when `bf-sound-allowed?` lets it; Jak's none while he has no class
+   model (`bf-jak-muted?`); else the stock player."
+  (if (or (bf-jak-muted? self)
+          (and (bf-fighting?) (!= self *target*) (not (bf-sound-allowed? (the-as vector (bf-sound-pos self trans)))))
+          )
       id
       (*bf-stock-sound-play-by-spec* spec id trans)
       )
@@ -5637,7 +6376,8 @@
    are his class's (the author's wish, round 29): the guards' and the jetpack guards' crimson-jump
    (their bank, CITYFFH), the spider's a robot's metal rattle (robo-mtl-rattle, CITYKGF), none for
    the robotguard, which does not jump. Anything else's sound goes only when `bf-sound-allowed?`
-   lets it (round 44). The rest is the stock player."
+   lets it (round 44). Jak with no class model up is silent (`bf-jak-muted?`, round 73). The rest is
+   the stock player."
   (if (and *bf-log-sounds* (= self *target*))
       (format 0 "SMOKE jak sound ~A~%" (sound-name->string name))
       )
@@ -5645,6 +6385,10 @@
     ((and (bf-fighting?) (!= self *target*)
           (not (bf-sound-allowed? (the-as vector (bf-sound-pos self trans))))
           )
+     id
+     )
+    ;; Jak with no class model up (round 73, `bf-jak-muted?`)
+    ((bf-jak-muted? self)
      id
      )
     ((not (and (bf-fighting?) (bf-avatar-alive?) (= self *target*)))
@@ -5704,11 +6448,40 @@
     ((and (= pickup (pickup-type eco-blue)) (bf-fighting?))
      ;; blue eco (round 44): the spider's sprint gauge, BF_BLUE_ECO_FILL of it; nothing for the other
      ;; classes, and never Jak's own blue eco
+     ;; (target-handler.gc 'get-pickup asks twice, the amount 0 then the real one: since round 68 the
+     ;; real one alone fills it; until then both did, BF_BLUE_ECO_FILL 0.5 filling it whole)
      (let ((av (the-as bf-avatar (handle->process (-> *bf* avatar)))))
-       (if (and av (= (-> *bf* class) BF_CLASS_SPYDROID))
+       (if (and av (< 0.0 amount) (= (-> *bf* class) BF_CLASS_SPYDROID))
            (set! (-> av boost) (fmin 1.0 (+ (-> av boost) BF_BLUE_ECO_FILL)))
            )
        )
+     ;; Jak 1's sound of blue eco taken (round 73, the author's wish)
+     (if (< 0.0 amount)
+         (bf-eco-sound BF_ECO_SOUND_BLUE_GET (target-pos 0))
+         )
+     amount
+     )
+    ((and (or (= pickup (pickup-type eco-green)) (= pickup (pickup-type eco-red))) (bf-fighting?))
+     ;; round 68 (the author's wish): green eco fills the Baron's gauge (his eco ball), BF_GREEN_ECO_FILL
+     ;; of it, red eco Krew's (his missiles), BF_RED_ECO_FILL; never Jak's own eco (the stock step keeps
+     ;; green eco in his facts and tints him green). Jak 1's pickup sound (`bf-eco-sound`)
+     ;; (the real pickup alone: target-handler.gc asks with the amount 0 first)
+     (let ((av (the-as bf-avatar (handle->process (-> *bf* avatar)))))
+       (cond
+         ((<= amount 0.0)
+          #f
+          )
+         ((and av (= pickup (pickup-type eco-green)) (= (-> *bf* class) BF_CLASS_BARON))
+          (set! (-> av boost) (fmin 1.0 (+ (-> av boost) BF_GREEN_ECO_FILL)))
+          )
+         ((and av (= pickup (pickup-type eco-red)) (= (-> *bf* class) BF_CLASS_KREW))
+          (set! (-> av red-eco) (fmin 1.0 (+ (-> av red-eco) BF_RED_ECO_FILL)))
+          )
+         )
+       )
+     (if (< 0.0 amount)
+         (bf-eco-sound (if (= pickup (pickup-type eco-green)) BF_ECO_SOUND_GREEN_GET BF_ECO_SOUND_RED_GET) (target-pos 0))
+         )
      amount
      )
     ((and (= pickup (pickup-type health)) (< 0.0 amount) (bf-fighting?) (!= (-> *bf* class) BF_CLASS_JAK) *target*)
@@ -5743,16 +6516,18 @@
    one the battle does not know keeps its own damage (Jak's health-single-inc when it names none).
    While the robotguard's shield is up, Jak's shield level stops every attack, shot, blast or blow
    (set for each attack, then the stock handler runs). Ashelin and the Baron react to a hit and take
-   none while they do (`bf-avatar-hurt!`, round 60)."
+   none while they do (`bf-avatar-hurt!`, round 60). The Oracle's blast (round 74,
+   battlefront-artifact.gc `bf-artifact-wave`) kills whatever the player's side, shield or reaction."
   (let ((ignore? #f)
         (shock? #f)
+        (nuke? (and arg2 (= (-> arg2 type symbol) 'bf-artifact)))
         )
     (when (and (bf-fighting?) (bf-avatar-alive?))
       (let* ((owner (find-offending-process-focusable arg2 arg1))
              (dmg (bf-attack-damage arg2 owner))
              )
         (cond
-          ((and owner (!= owner self) (= (bf-unit-team owner) (-> *bf* team)))
+          ((and owner (!= owner self) (not nuke?) (= (bf-unit-team owner) (-> *bf* team)))
            (set! ignore? #t)
            )
           ;; a force field's shock (round 61, the author's wish: a wall, nothing more): Jak 3's security
@@ -5770,8 +6545,10 @@
           ;; author's wish: a crowd's fire held them down); a hit that hurts starts one
           ;; (battlefront-baron.gc `bf-avatar-hurt!`). Behind the Baron's shield, none
           ((and (not (-> *bf* shield?))
+                (not nuke?)
                 (let ((av (handle->process (-> *bf* avatar))))
-                  (and av (bf-avatar-hurt! (the-as bf-avatar av)))
+                  ;; the sender's blast throws to the ground (round 77) unless it is the player's own
+                  (and av (bf-avatar-hurt! (the-as bf-avatar av) (if (= owner self) (the-as process #f) arg2)))
                   )
                 )
            (set! ignore? #t)
@@ -5793,13 +6570,15 @@
         ;; robotguard's shield stops it
         (when (not ignore?)
           (bf-combat!)
-          (if (not (-> *bf* shield?))
-              (bf-class-hit-cry)
-              )
+          (when (not (-> *bf* shield?))
+            (bf-class-hit-cry)
+            ;; a foot guard's hit jolts its upper body (round 66, battlefront-player.gc `bf-guard-flinch-note!`)
+            (bf-guard-flinch-note! owner)
+            )
           )
         )
       )
-    (set! (-> self fact shield-level) (if (-> *bf* shield?) 1.0 0.0))
+    (set! (-> self fact shield-level) (if (and (-> *bf* shield?) (not nuke?)) 1.0 0.0))
     (cond
       (shock? #t)
       (ignore? #f)

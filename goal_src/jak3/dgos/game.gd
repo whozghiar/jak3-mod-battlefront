@@ -498,9 +498,11 @@
   "battlefront-baron.o"
   "battlefront-ashelin.o"    ;; Ashelin, the Freedom League's special character and champion (round 53)
   "battlefront-krew.o"       ;; Krew, the Krimzon Guard's second special character (round 64)
+  "battlefront-sig.o"        ;; Sig, the Freedom League's second special character (round 70)
   "battlefront-artifact.o"   ;; Spargus's precursor artifact, the destruction of an objective (round 54)
   "battlefront-minimaps.o"
   "battlefront-portraits.o"
+  "battlefront-titles.o"     ;; the result page's Victory and Defeat in the Ottselesque font (round 79)
   "battlefront-icons.o"
   "battlefront.o"
  ))

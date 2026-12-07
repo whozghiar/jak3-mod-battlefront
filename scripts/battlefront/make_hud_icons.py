@@ -2,7 +2,8 @@
 
 Each source is one of the mod author's pixel-art drawings on black (ICONS). Its art pixels are CELL
 picture pixels wide, on a grid found in the picture (`grid_phase`): each is sampled at its middle, the colors are reduced to COLORS, the black
-around the drawing (dark art pixels reached from its border) is left out, the icon is cropped to
+around the drawing (dark art pixels reached from its border; for an icon with HOLES every dark art
+pixel, as the black inside a trigger guard) is left out, the icon is cropped to
 the drawing, and each row is cut into runs of one color. An icon with a tint has its colors tinted (TINT), each keeping its brightness
 against the most used one. The gun HUD draws each run as a flat rectangle (battlefront.gc
 `bf-draw-pixel-icon`), so the icons need no texture.
@@ -22,14 +23,22 @@ OUT = ROOT / "goal_src" / "jak3" / "pc" / "features" / "battlefront" / "battlefr
 CELL = 8     # picture pixels across one art pixel
 COLORS = 6   # colors kept
 BLACK = 60   # an art pixel this dark or darker, reached from the border, is the background
-TINT = (125, 102, 150)  # the dark gun's HUD icon (the game's hud-gunpurple-03a texture), round 37
+RED_GUN = (186, 0, 0)  # the red gun 1's HUD icon (the game's hud-gunred-01a texture), round 72
 
-# name in the GOAL file, source picture, tint (None: its own colors)
+# name in the GOAL file, source picture, tint (None: its own colors), holes (every dark art pixel
+# left out, not only those around the drawing)
 ICONS = [
-    ("rocket", HERE / "rocket-icon.png", None),    # the jetpack's rockets (round 36, purple since 37; the author's purple drawing since 42)
-    ("grenade", HERE / "grenade-icon.png", None),  # the robotguard's grenades (round 38; the author's new drawing since 42)
-    ("pistol", HERE / "pistol-icon.png", None),    # Ashelin's pistols (round 57, the author's red drawing)
+    ("rocket", HERE / "rocket-icon.png", None, False),    # the jetpack's rockets (round 36, purple since 37; the author's purple drawing since 42)
+    ("grenade", HERE / "grenade-icon.png", None, False),  # the robotguard's grenades (round 38; the author's new drawing since 42)
+    # Ashelin's pistols (round 57; round 74 the author's new drawing, 2000 x 1116 pixels of 120 x 67
+    # art pixels, put on 8-pixel cells, in the red gun 1's red, the black in its trigger guard clear)
+    ("pistol", HERE / "pistol-icon.png", RED_GUN, True),
 ]
+
+# Sig's grenade (round 72): the grenade's runs in the red gun 1's colors, each purple by its
+# brightness on that red, its brightest a lighter red; written as they were tuned, in the grenade's
+# color order.
+SIG_GRENADE_COLORS = [0x80283ce6, 0x8000006e, 0x80000077, 0x80000076, 0x800000ba, 0x8000007c]
 
 
 def lum(c):
@@ -68,8 +77,9 @@ def grid_phase(src):
     return (min(range(CELL), key=lambda o: spread(o, 1)), min(range(CELL), key=lambda o: spread(o, 0)))
 
 
-def runs_of(src):
-    """The icon's size in art pixels, its colors (r, g, b) and its runs (x, y, length, color)."""
+def runs_of(src, holes=False):
+    """The icon's size in art pixels, its colors (r, g, b) and its runs (x, y, length, color). With
+    HOLES every dark art pixel is left out, not only those reached from the border."""
     ox, oy = grid_phase(src)
     w, h = (src.width - ox) // CELL, (src.height - oy) // CELL
     art = Image.new("RGB", (w, h))
@@ -79,6 +89,8 @@ def runs_of(src):
             sy = min(src.height - 1, oy + y * CELL + CELL // 2)
             art.putpixel((x, y), src.getpixel((sx, sy)))
     back = background(art)
+    if holes:
+        back |= {(x, y) for y in range(h) for x in range(w) if max(art.getpixel((x, y))) <= BLACK}
     # the dark art pixels pure black: the near-blacks of a smoothed picture took the palette's
     # colors, the drawing's own tones one (round 42's rocket lost its outline)
     for y in range(h):
@@ -120,9 +132,9 @@ def rows(values, per):
     return "\n".join("    " + " ".join(f"#x{v:08x}" for v in values[i:i + per]) for i in range(0, len(values), per))
 
 
-def icon_gc(name, src, tint):
+def icon_gc(name, src, tint, holes):
     """The GOAL definitions of one icon, and a line about it."""
-    w, h, colors, runs = runs_of(Image.open(src).convert("RGB"))
+    w, h, colors, runs = runs_of(Image.open(src).convert("RGB"), holes)
     if tint:
         colors = tinted(colors, runs, tint)
     assert w < 256 and h < 256 and len(colors) < 256
@@ -136,7 +148,7 @@ def icon_gc(name, src, tint):
 {rows(rgba, 8)}
     )
   )
-
+{SIG if name == "grenade" else ""}
 ;; Its runs, row after row: x, y and length in art pixels, then the color's index, a byte each
 ;; (x | y << 8 | length << 16 | color << 24).
 (define *bf-{name}-icon-runs*
@@ -152,10 +164,21 @@ def icon_gc(name, src, tint):
     return gc, f"{name}: {w} x {h}, {len(colors)} colors, {len(words)} runs"
 
 
+SIG = f"""
+;; Its colors for Sig (round 72, the author's wish: his grenades in the red gun 1's colors, the HUD's
+;; hud-gunred-01a, 186 0 0): each purple by its brightness on that red, its brightest a lighter red.
+(define *bf-sig-grenade-icon-colors*
+  (new 'static 'array uint32 {len(SIG_GRENADE_COLORS)}
+{rows(SIG_GRENADE_COLORS, 8)}
+    )
+  )
+"""
+
+
 def main():
     parts, notes = [], []
-    for name, src, tint in ICONS:
-        gc, note = icon_gc(name, src, tint)
+    for name, src, tint, holes in ICONS:
+        gc, note = icon_gc(name, src, tint, holes)
         parts.append(gc)
         notes.append(note)
     OUT.write_text(""";;-*-Lisp-*-

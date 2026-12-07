@@ -60,14 +60,16 @@
 (defconstant BF_CLASS_BARON 8)    ;; Baron Praxis, the Krimzon Guard's special character (round 44, battlefront-baron.gc)
 (defconstant BF_CLASS_ASHELIN 9)  ;; Ashelin, the Freedom League's special character (round 53, battlefront-ashelin.gc)
 (defconstant BF_CLASS_KREW 10)    ;; Krew, the Krimzon Guard's second special character (round 64, battlefront-krew.gc)
-(defconstant BF_CLASS_COUNT 11)
+(defconstant BF_CLASS_SIG 11)     ;; Sig (Sieg in French), the Freedom League's second special character (round 70, battlefront-sig.gc)
+(defconstant BF_CLASS_COUNT 12)
 
 (defun bf-row-class ((team int) (row int))
   "The class on row ROW of side TEAM's class page: the Krimzon Guard's 4 on (Baron Praxis 8 on row
    4, Krew 10 on row 5, round 64), the Freedom League's 0 and 1, then the robotguard and the spider
-   robot (6 and 7, round 46: blue on that side), then Ashelin (9, round 53)."
+   robot (6 and 7, round 46: blue on that side), then Ashelin (9, round 53), then Sig (11, round 70)."
   (cond
     ((and (= team BF_TEAM_KG) (= row 5)) BF_CLASS_KREW)
+    ((and (= team BF_TEAM_FF) (= row 5)) BF_CLASS_SIG)
     ((and (= team BF_TEAM_FF) (= row 4)) BF_CLASS_ASHELIN)
     ((and (= team BF_TEAM_FF) (>= row 2)) (+ row 4))
     (else (+ (* 4 team) row))
@@ -78,6 +80,7 @@
   "The row of CLASS on side TEAM's class page (`bf-row-class`'s reverse)."
   (cond
     ((= class BF_CLASS_KREW) 5)
+    ((= class BF_CLASS_SIG) 5)
     ((= class BF_CLASS_ASHELIN) 4)
     ((and (= team BF_TEAM_FF) (>= class 4)) (- class 4))
     (else (- class (* 4 team)))
@@ -85,11 +88,11 @@
   )
 
 (defun bf-own-mover? ((class int))
-  "#t for a special character's class, Baron Praxis (round 44), Ashelin (round 53) or Krew (round
-   64): it moves itself (its own collision, gravity, jumps and attacks, battlefront-baron.gc,
+  "#t for a special character's class, Baron Praxis (round 44), Ashelin (round 53), Krew (round 64)
+   or Sig (round 70): it moves itself (its own collision, gravity, jumps and attacks, battlefront-baron.gc,
    battlefront-ashelin.gc, battlefront-krew.gc), Jak standing hidden where it stands, its pad its own
    (`*bf-baron-pad*`)."
-  (or (= class BF_CLASS_BARON) (= class BF_CLASS_ASHELIN) (= class BF_CLASS_KREW))
+  (or (= class BF_CLASS_BARON) (= class BF_CLASS_ASHELIN) (= class BF_CLASS_KREW) (= class BF_CLASS_SIG))
   )
 
 ;; Battle phases.
@@ -118,6 +121,7 @@
 (defconstant BF_WEAPON_ROCKET 3)   ;; the jetpack guards' rockets (L1, round 36), for the gun HUD
 (defconstant BF_WEAPON_BOT_GRENADE 4) ;; the robotguard's grenades (L1, round 38), for the gun HUD
 (defconstant BF_WEAPON_PISTOL 5)   ;; Ashelin's pistols (Square, round 54): her magazine in `*bf*` mag, the gun HUD
+(defconstant BF_WEAPON_SIG 6)      ;; Sig's gun HUD (round 72): the red gun 1 and its red ammo, his grenades beside it
 
 ;; Indices of `*game-info*` gun-ammo. The class weapons spend Jak's own ammo, so the stock ammo
 ;; pickups refill them: yellow the rifles and guns, red the grenades, blue the tazer, dark the
@@ -172,10 +176,10 @@
 ;; The battle's unit kinds (traffic types: guard-a, flying-turret, roboguard, spydroid) and each
 ;; side's share of the caps above, Freedom League then Krimzon Guard, in that order: what its troop
 ;; transports bring it (levels/city/battlefront/bf-transport.gc).
-;; Spargus's armies (round 59, the author's wish): at most this many units a side at once, and this
-;; many a side in all (battlefront.gc `bf-start-battle!`), whatever the setup asks
+;; Spargus's armies (round 59, the author's wish): this many units a side at once, whatever the setup
+;; asks (battlefront.gc `bf-start-battle!`); the setup's units are the Krimzon Guard's tickets (500 at
+;; most until round 71)
 (defconstant BF_SPARGUS_AT_ONCE 30)
-(defconstant BF_SPARGUS_UNITS 500)
 (defconstant BF_KIND_COUNT 4)
 (define *bf-kinds* (new 'static 'array int32 4 6 16 14 15))
 (define *bf-team-caps* (new 'static 'array int32 8 43 17 0 0 24 12 12 12))
@@ -295,12 +299,11 @@
    (director      handle)         ;; the process running the battle (battlefront.gc)
    (spectate      handle)         ;; the unit the camera follows while the player waits to respawn
    (weapon        int32)          ;; BF_WEAPON_* in the hands of a guard class
-   (mag           int32 6)        ;; shots left in each weapon's magazine, by BF_WEAPON_* (Ashelin's pistols 5, round 54)
+   (mag           int32 7)        ;; shots left in each weapon's magazine, by BF_WEAPON_* (Ashelin's pistols 5, round 54; Sig's gun 6, round 73)
    (rockets       int32)          ;; a jetpack guard's rockets, or a robotguard's grenades, left this life (battlefront-player.gc BF_ROCKETS)
    (nova-kills    int32)          ;; foes the spider's last blast struck (`bf-avatar-nova`), for the tests
    (redraw?       symbol)         ;; the class model must be drawn again (red guard weapon change)
    (shield?       symbol)         ;; the robotguard's shield is up (battlefront.gc target-attacked)
-   (guard?        symbol)         ;; Baron Praxis's barrier is up (round 62): his armor BF_ARMOR_BARON_GUARD, hits go through (`bf-player-armor`)
    (ceiling       float)          ;; highest y a jetpack may reach (force field)
    (light-saved   float)          ;; Jak's light eco before the battle (the shield's hits take some)
    (dark-saved    float)          ;; Jak's dark eco before the battle (a battle turns it into fuel)
@@ -375,7 +378,6 @@
 (set! (-> *bf* safe-level) #f)
 (set! (-> *bf* redraw?) #f)
 (set! (-> *bf* shield?) #f)
-(set! (-> *bf* guard?) #f)
 (set! (-> *bf* endless-dark?) #f)
 (set! (-> *bf* endless-light?) #f)
 (set! (-> *bf* view-set?) #f)
@@ -410,6 +412,7 @@
    (pos    vector BF_DOT_MAX :inline)
    (yaw    float  BF_DOT_MAX)   ;; heading, rotation units (0 along +z)
    (team   int8   BF_DOT_MAX)
+   (kind   int8   BF_DOT_MAX)   ;; its kind (`bf-unit-kind`): Krew's clones leave the jetpack guards (round 65)
    )
   )
 
@@ -858,19 +861,19 @@
          )
     (new 'static 'bf-class-info :name "Baron Praxis" :team BF_TEAM_KG
          :desc (new 'static 'boxed-array :type string
-                 "~Y<PAD_SQUARE>~Z~+94H Fencing thrust"
+                 "~Y<PAD_SQUARE>~Z~+94H Sword strokes (press again)"
                  "~Y<PAD_CIRCLE>~Z~+94H Sword spin"
                  "~Y<PAD_X>~Z~+94H Jump"
                  "~Y<PAD_L2>~Z~+94H White barrier, walking slowly"
-                 "~Y<PAD_R2>~Z~+94H Yellow eco ball (yellow gauge)"
+                 "~Y<PAD_R2>~Z~+94H Green precursor shot (green gauge)"
                  )
          :name-fr "Baron Praxis"
          :desc-fr (new 'static 'boxed-array :type string
-                    "~Y<PAD_SQUARE>~Z~+94H Estocade"
+                    "~Y<PAD_SQUARE>~Z~+94H Coups d'épée (encore : enchaînement)"
                     "~Y<PAD_CIRCLE>~Z~+94H Coup d'épée circulaire"
                     "~Y<PAD_X>~Z~+94H Sauter"
                     "~Y<PAD_L2>~Z~+94H Barrière blanche, marche lente"
-                    "~Y<PAD_R2>~Z~+94H Boule d'éco jaune (jauge jaune)"
+                    "~Y<PAD_R2>~Z~+94H Tir précurseur vert (jauge verte)"
                     )
          )
     (new 'static 'bf-class-info :name "Ashelin" :team BF_TEAM_FF
@@ -902,12 +905,40 @@
     (new 'static 'bf-class-info :name "Krew" :team BF_TEAM_KG
          :desc (new 'static 'boxed-array :type string
                  "~Y<PAD_R1>~Z~+94H Fire (his chair's lamp)"
+                 "~Y<PAD_L1>~Z~+94H Rocket from the sky (5 a life)"
                  "~Y<PAD_R2>~Z~+94H Three clones (green gauge, 30 s)"
+                 "~Y<PAD_L2>~Z~+94H 5 missiles from the sky (dark eco)"
+                 "~Y<PAD_X>~Z~+24H/~Z~+37H<PAD_CIRCLE>~Z~+94H Rise / come down"
                  )
          :name-fr "Krew"
          :desc-fr (new 'static 'boxed-array :type string
                     "~Y<PAD_R1>~Z~+94H Tir (lampe du fauteuil)"
+                    "~Y<PAD_L1>~Z~+94H Roquette du ciel (5 par vie)"
                     "~Y<PAD_R2>~Z~+94H Trois clones (jauge verte, 30 s)"
+                    "~Y<PAD_L2>~Z~+94H 5 missiles du ciel (éco noire)"
+                    "~Y<PAD_X>~Z~+24H/~Z~+37H<PAD_CIRCLE>~Z~+94H Monter / descendre"
+                    )
+         )
+    ;; Sig (round 70, battlefront-sig.gc): Sieg in French, the author's name for him
+    (new 'static 'bf-class-info :name "Sig" :team BF_TEAM_FF
+         :desc (new 'static 'boxed-array :type string
+                 "~Y<PAD_R1>~Z~+94H Fire (scatter blast)"
+                 "~Y<PAD_R2>~Z~+94H Hold: charge, let go: blast (30 s)"
+                 "~Y<PAD_L2>~Z~+94H Three grenades in a fan"
+                 "~Y<PAD_TRIANGLE>~Z~+94H Reload (10 shots)"
+                 "~Y<PAD_SQUARE>~Z~+94H Gun blow, knocks foes away"
+                 "~Y<PAD_CIRCLE>~Z~+94H Gun swung all around"
+                 "~Y<PAD_X>~Z~+94H Jump (high)"
+                 )
+         :name-fr "Sieg"
+         :desc-fr (new 'static 'boxed-array :type string
+                    "~Y<PAD_R1>~Z~+94H Tir (dispersion)"
+                    "~Y<PAD_R2>~Z~+94H Maintenir : charger, relâcher : décharge (30 s)"
+                    "~Y<PAD_L2>~Z~+94H Trois grenades en éventail"
+                    "~Y<PAD_TRIANGLE>~Z~+94H Recharger (10 coups)"
+                    "~Y<PAD_SQUARE>~Z~+94H Coup d'arme, projette les ennemis"
+                    "~Y<PAD_CIRCLE>~Z~+94H Coup d'arme circulaire"
+                    "~Y<PAD_X>~Z~+94H Sauter (haut)"
                     )
          )
     )
@@ -971,7 +1002,7 @@
 
 ;; The Controls page's classes, one per set of buttons (the guards' and the jetpacks' the same in
 ;; both colors): BF_CLASS_* whose help it shows.
-(define *bf-help-kinds* (new 'static 'boxed-array :type int32 0 1 6 7 8 9 10))
+(define *bf-help-kinds* (new 'static 'boxed-array :type int32 0 1 6 7 8 9 10 11))
 
 (defun bf-help-kind-of ((class int))
   "The index in `*bf-help-kinds*` of the buttons of CLASS (a red guard's are the blue one's)."
@@ -982,6 +1013,7 @@
     ((BF_CLASS_BARON) 4)
     ((BF_CLASS_ASHELIN) 5)
     ((BF_CLASS_KREW) 6)
+    ((BF_CLASS_SIG) 7)
     (else 0)
     )
   )
@@ -995,6 +1027,7 @@
     ((BF_CLASS_BARON) "Baron Praxis")
     ((BF_CLASS_ASHELIN) "Ashelin")
     ((BF_CLASS_KREW) "Krew")
+    ((BF_CLASS_SIG) (bf-tr "Sig" "Sieg"))
     (else (bf-tr "Guard" "Garde"))
     )
   )
@@ -1057,16 +1090,35 @@
 (defconstant BF_BARON_CLIP_CAST 9)
 (defconstant BF_BARON_CLIP_HIT 10)
 (defconstant BF_BARON_CLIP_DEATH 11)
+;; the rate the Baron's death clip plays at (round 79, the author's wish: "a little faster"; 1 until
+;; then), the AI champion's (battlefront-baron.gc `bf-boss-die`) and the player's
+;; (battlefront-player.gc `bf-avatar-dying`)
+(defconstant BF_BARON_DEATH_RATE 1.4)
 (defconstant BF_BARON_CLIP_TURN 12)
 (defconstant BF_BARON_CLIP_PLANT 13)   ;; round 46: X then Square, he plants his sword in the ground
 (defconstant BF_BARON_CLIP_AIRSPIN 14) ;; round 46: X then Circle, he spins a full turn in the air
+;; round 68 (the author's wishes): his sword combo (Square again and again), its first stroke a cut
+;; across; Jak's jump on him (its push off, its loop in the air, its landing)
+(defconstant BF_BARON_CLIP_SLASH_A 15)   ;; a cut across at chest height, his right to his left
+(defconstant BF_BARON_CLIP_SLASH_B 16)   ;; a backhand rising from low on his left
+(defconstant BF_BARON_CLIP_SLASH_C 17)   ;; a high diagonal cut down
+(defconstant BF_BARON_CLIP_JUMP_UP 18)
+(defconstant BF_BARON_CLIP_JUMP_AIR 19)
+(defconstant BF_BARON_CLIP_JUMP_LAND 20)
+;; round 78 (the author's wish): his knockdown, Mixamo's Falling Back Death and Getting Up (the get-up
+;; lowered and turned to stand as his idle does, the blade laid flat while he lies:
+;; make_baron_clips.py)
+(defconstant BF_BARON_CLIP_KNOCKED 21)   ;; thrown on his back (1.70 s)
+(defconstant BF_BARON_CLIP_DOWN 22)      ;; lying, the bridge from the fall's end to the get-up's start (1.00 s)
+(defconstant BF_BARON_CLIP_UP 23)        ;; back on his feet, sword in hand (3.70 s)
 (def-art-elt bf-baron-ag bf-baron-lod0-jg 0)
 (def-art-elt bf-baron-ag bf-baron-lod0-mg 1)
-(def-art-elt bf-baron-ag bf-baron-idle-ja 2)
+(def-art-elt bf-baron-ag baron-idle-ja 2)
 
-(defskelgroup skel-bf-baron bf-baron bf-baron-lod0-jg bf-baron-idle-ja
+(defskelgroup skel-bf-baron bf-baron bf-baron-lod0-jg baron-idle-ja
               ((bf-baron-lod0-mg (meters 999999)))
-              :bounds (static-spherem 0 2 0 4)
+              ;; drawn 1.2 times since round 72 (`bf-class-scale`)
+              :bounds (static-spherem 0 2.5 0 5)
               :origin-joint-index 3
               )
 
@@ -1098,16 +1150,27 @@
 (defconstant BF_ASHELIN_CLIP_JUMPKICK 23)   ;; her jump kick: her spinning kick in the air (round 56)
 (defconstant BF_ASHELIN_CLIP_LAND 24)       ;; Jak's landing out of a jump (round 58)
 (defconstant BF_ASHELIN_CLIP_FLIP_LAND 25)  ;; Jak's landing out of his far flip (round 58)
+(defconstant BF_ASHELIN_CLIP_STOP 26)       ;; Jak's fast run's stop, his foot planted to brake (round 68)
+(defconstant BF_ASHELIN_CLIP_KNOCKED 27)    ;; thrown onto her back (round 77, battlefront-baron.gc `bf-knock-step`)
+(defconstant BF_ASHELIN_CLIP_DOWN 28)       ;; lying on her back
+(defconstant BF_ASHELIN_CLIP_UP 29)         ;; up again, a back roll
+(defconstant BF_ASHELIN_CLIP_DIVE 30)       ;; her dive (round 79, Square in the air): Jak's flop, its wind-up and fall
+(defconstant BF_ASHELIN_CLIP_DIVE_LAND 31)  ;; and its landing
 ;; Her joints the firing clip takes, over her legs' clip (round 55, `top-anim`'s interp-select: a
 ;; joint's bit is its node index minus 1, joint-nodes.gc ashelin-lod0-jg): her chest, neck and head 3
 ;; to 5 (round 56: on her legs' clips her chest turned up to 90 degrees from her firing clip's, her
 ;; arms aiming aside), her arms Lshoulder to Rhand 6 to 11, her pistol (gun) 21, her fingers 29 to 36.
 (defconstant BF_ASHELIN_UPPER #x1fe0200ff8)
+;; The Baron's joints above his hips (round 75, his sword strokes on the run over his run's legs,
+;; battlefront-baron.gc `bf-baron-cut!`; joint-nodes.gc of Jak 2, baron-highres-lod0-jg, the order his
+;; model keeps): chest 4 to rshoulderplateA 30 (neck, head, ears, arms, hands, shoulder plates), sword
+;; 41 to RringC 60 (his sword, thumbs and fingers); not his hips, legs, flaps and tail, 31 to 40.
+(defconstant BF_BARON_UPPER #xfffff003ffffff8)
 (def-art-elt bf-ashelin-ag bf-ashelin-lod0-jg 0)
 (def-art-elt bf-ashelin-ag bf-ashelin-lod0-mg 1)
-(def-art-elt bf-ashelin-ag bf-ashelin-idle-ja 2)
+(def-art-elt bf-ashelin-ag ashelin-idle-ja 2)
 
-(defskelgroup skel-bf-ashelin bf-ashelin bf-ashelin-lod0-jg bf-ashelin-idle-ja
+(defskelgroup skel-bf-ashelin bf-ashelin bf-ashelin-lod0-jg ashelin-idle-ja
               ((bf-ashelin-lod0-mg (meters 999999)))
               :bounds (static-spherem 0 2 0 4)
               :origin-joint-index 3
@@ -1388,6 +1451,12 @@
        ;; Jak's breaths and grunts (breath-in-loud, breath-out-loud, his clips' effects): his voice
        ;; as a hit lands, not his class's (round 29's tests); his class cries instead
        ;; (battlefront.gc `bf-class-hit-cry`)
+       (none)
+       )
+      ((and name (= (-> this process) *target*) (bf-active?) (!= (-> *bf* class) BF_CLASS_JAK) (string= "effect-land" name))
+       ;; Jak's landing thud (effect-control.gc: land and the ground's material, from
+       ;; target-land-effect) under his class model: silent (round 73, the author's report: Jak's
+       ;; sounds as he falls to the ground); its dust (effect-land-poof) stays
        (none)
        )
       ((and name (string-prefix= "death-" name) (-> this process) (bf-custom-model? (-> this process)))
@@ -1691,18 +1760,19 @@
 (defconstant BF_DMG_ROBOT_SHOT 5.0)   ;; a robotguard's shot
 (defconstant BF_DMG_PISTOL 5.0)       ;; a shot of Ashelin's pistols (round 53, battlefront-ashelin.gc)
 (defconstant BF_DMG_KREW_SHOT 12.0)   ;; a shot of Krew's chair or of one of his clones (round 64, battlefront-krew.gc)
+(defconstant BF_DMG_SIG_SHOT 14.0)    ;; Sig's scatter blast, each foe in its cone (round 70: the red gun 1's shot, battlefront-sig.gc)
 (defconstant BF_DMG_JET_SHOT 8.0)     ;; a jetpack guard's shot
 (defconstant BF_DMG_ECO_BALL 32.0)    ;; the Baron's yellow eco ball and its burst (round 44): a whole guard
 (defconstant BF_DMG_NOVA 40.0)        ;; the player spider's blast (L1, round 38): a whole unit, a robotguard too, as the Super Nova kills
 
 ;; Full health of each class, indexed by BF_CLASS_* (round 62, the author's table): guards 30,
-;; jetpacks 20, robotguard 35, spider 15, Baron Praxis 80, Ashelin 60.
-(define *bf-class-hp* (new 'static 'array float 11 30.0 20.0 30.0 30.0 30.0 20.0 35.0 15.0 80.0 60.0 70.0))
+;; jetpacks 20, robotguard 35, spider 15, Baron Praxis 80, Ashelin 60, Krew 70, Sig 100 (round 70, the
+;; author's wish: more than the Baron).
+(define *bf-class-hp* (new 'static 'array float 12 30.0 20.0 30.0 30.0 30.0 20.0 35.0 15.0 80.0 60.0 70.0 100.0))
 ;; Armor of each class: the points every hit loses on it (`bf-armored`). The author's: a guard 2,
 ;; Baron Praxis 3, Ashelin 2; the rest balanced round 62: a jetpack guard 1, a robotguard 3 (a robot),
 ;; a spider robot none.
-(define *bf-class-armor* (new 'static 'array float 11 2.0 1.0 2.0 2.0 2.0 1.0 3.0 0.0 3.0 2.0 2.0))
-(defconstant BF_ARMOR_BARON_GUARD 4.0) ;; Baron Praxis behind his barrier (L2): his armor (round 62; no hit went through until then)
+(define *bf-class-armor* (new 'static 'array float 12 2.0 1.0 2.0 2.0 2.0 1.0 3.0 0.0 3.0 2.0 2.0 3.0))
 
 (defun bf-armored ((damage float) (armor float))
   "DAMAGE points of a hit on one with ARMOR (round 62): the armor's points off, 1 point at least (no
@@ -1759,12 +1829,10 @@
   )
 
 (defun bf-player-armor ()
-  "The player's armor: his class's (`*bf-class-armor*`), Baron Praxis's BF_ARMOR_BARON_GUARD behind
-   his barrier (`*bf*` guard?, round 62)."
-  (if (and (= (-> *bf* class) BF_CLASS_BARON) (-> *bf* guard?))
-      BF_ARMOR_BARON_GUARD
-      (-> *bf-class-armor* (-> *bf* class))
-      )
+  "The player's armor: his class's (`*bf-class-armor*`). Baron Praxis's barrier added its own in
+   rounds 62 to 77; his guard since round 78 takes no damage at all (battlefront-baron.gc
+   `bf-baron-guard-hit!`)."
+  (-> *bf-class-armor* (-> *bf* class))
   )
 
 (defun bf-shot-damage ((owner process))
@@ -1792,6 +1860,11 @@
 ;; `bf-boss-send-attack`, round 49), read by `bf-attack-damage`.
 (define *bf-boss-attack* 0.0)
 
+;; #t while the player guard's tazer strikes a robotguard (battlefront-player.gc `bf-avatar-zap`,
+;; round 66): the strike leaves it a twentieth of its points (`damage-enemy-from-attack!`), so it
+;; plays its hit clip; the finishing strike blows it up.
+(define *bf-tazer-stun* #f)
+
 (defconstant BF_PLAYER_DAMAGE 2.0) ;; the player's shots and blows on units deal this many times a unit's (`damage-enemy-from-attack!`)
 
 (defun bf-attack-damage ((sender process) (owner process))
@@ -1812,9 +1885,13 @@
       ((or (= sym 'bf-rocket) (= sym 'bf-grenade) (= sym 'bf-lob)) BF_DMG_GRENADE)
       ;; the Baron's yellow eco ball (round 44, battlefront-baron.gc `bf-eco-ball`)
       ((= sym 'bf-eco-ball) BF_DMG_ECO_BALL)
+      ;; Sig's scatter blast: the red gun 1's shot (round 70, battlefront-sig.gc)
+      ((= sym 'gun-red-shot) BF_DMG_SIG_SHOT)
       ((= sym 'spydroid) BF_DMG_BITE)
-      ;; the Krimzon Guard's champion's sword (round 49)
-      ((= sym 'bf-boss-body) *bf-boss-attack*)
+      ;; the Krimzon Guard's champion's sword (round 49), Krew's clones' blows (round 65): the points
+      ;; `bf-boss-send-attack` sends
+      ;; the Oracle's blast too (round 73, battlefront-artifact.gc `bf-artifact-wave`)
+      ((or (= sym 'bf-boss-body) (= sym 'bf-krew-clone) (= sym 'bf-artifact)) *bf-boss-attack*)
       ((or (= sym 'crimson-guard) (= sym 'roboguard-city) (= sym 'flying-turret)) BF_DMG_MELEE)
       (else -1.0)
       )
@@ -1883,6 +1960,10 @@
               )
           (set! (-> this hit-points) (fmin (-> this hit-points) max-hp))
           (let ((taken (apply-incoming-hitpoint-mods this (* max-hp (/ dmg full)))))
+            ;; a robotguard the tazer stuns keeps a twentieth of its points (round 66, `*bf-tazer-stun*`)
+            (if *bf-tazer-stun*
+                (set! taken (fmax 0.0 (fmin taken (- (-> this hit-points) (* 0.05 max-hp)))))
+                )
             (set! (-> this hit-points) (- (-> this hit-points) taken))
             (if (not (logtest? (-> this enemy-flags) (enemy-flag auto-reset-penetrate)))
                 (set! (-> this root penetrated-by) (get-penetrated-by this))
@@ -1928,6 +2009,29 @@
     )
   )
 
+(defun bf-shock-tumble? ((proc process))
+  "Called by spydroid.gc's knocked state (round 66): #t for a spider robot of a battle knocked by a
+   shock (the player guard's tazer, the spider class's headbutt and its chain: the blue gun's
+   penetrate, battlefront-player.gc `bf-avatar-zap`). It tumbles (its knocked0 clip and its landing,
+   as out of a ship) before it blows up, as the author asked of the robots the tazer hits; the stock
+   spider blows up at once at any knock, hit clip none."
+  (and (bf-active?) (= (-> (the-as enemy proc) incoming knocked-type) (knocked-type blue-shot)))
+  )
+
+(defun bf-guard-grenadier? ((proc process))
+  "#t when guard PROC of a battle carries the launcher (`bf-guard-weapon`): a red guard of
+   bf-red-guard-gl's model, a blue guard by a hash of its pid (its top bit: its two low bits gave a
+   third, scenario 130, the pids of a pool's guards not running one by one). #f for the rifle. Read
+   by the squads' places too (bf-transport.gc `bf-squad-pick-guard`, round 79)."
+  (let ((name (bf-art-name proc)))
+    (or (string= name "bf-red-guard-gl-lod0")
+        (and (not (string= name "bf-red-guard-lod0"))
+             (zero? (shr (logand (* (-> proc pid) #x9e3779b1) #xffffffff) 31))
+             )
+        )
+    )
+  )
+
 (defun bf-guard-weapon ((proc process) (want int))
   "Called by guard.gc crimson-guard-method-267 (every weapon change of a guard) and -270 (its
    off-screen change): the guard-type a guard of a battle gets for WANT. No unit of the battle has
@@ -1947,9 +2051,8 @@
            (= want (the-as int (guard-type rifle)))
            (= want (the-as int (guard-type grenade)))
            )
-       ;; one in two by a hash of its pid, its top bit (its two low bits gave a third, scenario 130:
-       ;; the pids of a pool's guards do not run one by one)
-       (the-as int (if (zero? (shr (logand (* (-> proc pid) #x9e3779b1) #xffffffff) 31)) (guard-type grenade) (guard-type rifle)))
+       ;; one in two by a hash of its pid (`bf-guard-grenadier?`)
+       (the-as int (if (bf-guard-grenadier? proc) (guard-type grenade) (guard-type rifle)))
        )
       (else (the-as int (guard-type rifle)))
       )
@@ -1969,11 +2072,31 @@
   (or (bf-unlimited?) (and (= team BF_TEAM_FF) (= (-> *bf* zone) BF_ZONE_SPARGUS)))
   )
 
+;; The Oracle's end (round 73, the author's wish: a very big nuclear blast, the camera far off on it,
+;; every unit dead): its blast's time and place, set as it falls (battlefront-artifact.gc), read by
+;; the battle camera (battlefront-player.gc `bf-cam-rig-update`), the losses (`bf-count-loss`) and the
+;; director, which stops the city's reinforcements (battlefront.gc).
+(deftype bf-nuke-view (structure)
+  ((from  time-frame)       ;; its blast on the game clock, 0 for none
+   (pos   vector :inline)   ;; where it went off: the Oracle's feet
+   )
+  )
+
+(define *bf-nuke* (new 'static 'bf-nuke-view))
+
+(defun bf-nuke-on? ()
+  "#t from the Oracle's blast to the battle's end (`*bf-nuke*`)."
+  (nonzero? (-> *bf-nuke* from))
+  )
+
 (defun bf-count-loss ((team int))
   "One unit of TEAM is lost: take it from the reserve, and end the battle when the reserve is empty
    (a side with no tickets, `bf-no-tickets?`: only counted; the Freedom League in Spargus since
-   round 60, which fought on out of units in round 59). No-op outside the fight phase."
-  (when (and (bf-fighting?) (>= team 0) (< team BF_TEAM_COUNT))
+   round 60, which fought on out of units in round 59). No-op outside the fight phase, and once the
+   Oracle blew up (`bf-nuke-on?`, round 73): its blast kills every unit, which would have ended the
+   battle on the Krimzon Guard's empty reserve, the Freedom League the winner, before the Krimzon
+   Guard's victory."
+  (when (and (bf-fighting?) (not (bf-nuke-on?)) (>= team 0) (< team BF_TEAM_COUNT))
     (+! (-> *bf* losses team) 1)
     (when (and (not (bf-no-tickets? team)) (zero? (set! (-> *bf* reserve team) (max 0 (+ (-> *bf* reserve team) -1)))))
       (set! (-> *bf* winner) (bf-other-team team))
@@ -2005,11 +2128,16 @@
 
 (defun bf-point-spawn-ok? ((i int) (team int))
   "#t when side TEAM may come down at point I: it holds it, and a headquarters only while its ships
-   come (`bf-ships-gone?`) and its own ship has not left for good (`ship-done?`, round 45)."
+   come (`bf-ships-gone?`) and its own ship has not left for good (`ship-done?`, round 45). In Spargus
+   (round 69, the author's wish) each side's camp alone, all battle long: the Oracle's point is no
+   respawn point. The player's respawn page alone asks (battlefront.gc `bf-point-held?`)."
   (and (>= i 0) (< i (-> *bf* point-count))
        (= (-> *bf* points i owner) team)
-       (or (not (-> *bf* points i base?))
-           (and (not (bf-ships-gone? team)) (not (-> *bf* points i ship-done?)))
+       (if (= (-> *bf* zone) BF_ZONE_SPARGUS)
+           (-> *bf* points i base?)
+           (or (not (-> *bf* points i base?))
+               (and (not (bf-ships-gone? team)) (not (-> *bf* points i ship-done?)))
+               )
            )
        )
   )
@@ -2410,16 +2538,21 @@
 
 ;; The pickups left by the fallen units since the battle began, by kind, for the tests
 ;; (docs/modding/current_mod/battlefront_smoke.gc): dark eco, yellow ammo, red ammo, blue ammo, health,
-;; and a jetpack's rockets (dark ammo, `bf-queue-drop`).
-(define *bf-drop-kinds* (new 'static 'array int32 6))
+;; a jetpack's rockets (dark ammo, `bf-queue-drop`), and since round 68 green eco (the Baron's), red
+;; eco (Krew's) and blue eco (the spider's).
+(define *bf-drop-kinds* (new 'static 'array int32 9))
 
-(define *bf-drop-types* (new 'static 'array uint32 6
+(define *bf-drop-types* (new 'static 'array uint32 9
                            (pickup-type eco-pill-dark) (pickup-type ammo-yellow) (pickup-type ammo-red)
                            (pickup-type ammo-blue) (pickup-type health) (pickup-type ammo-dark)
+                           (pickup-type eco-green) (pickup-type eco-red) (pickup-type eco-blue)
                            )
         )
 
 (defconstant BF_DROP_ROCKETS 5) ;; index of the dark ammo (a jetpack's rockets, a robotguard's grenades) in `*bf-drop-types*`
+(defconstant BF_DROP_GREEN 6)   ;; green eco, the Baron's gauge (round 68)
+(defconstant BF_DROP_RED 7)     ;; red eco, Krew's (round 68)
+(defconstant BF_DROP_BLUE 8)    ;; blue eco, the spider's sprint (round 68: from the bag too)
 
 ;; The jetpack guards' rockets bag (`bf-queue-drop`): of every 10 jetpack guards fallen, one leaves
 ;; its rockets (the author's 10 %), what is left of it and its full load: rockets, nothing. The
@@ -2440,24 +2573,32 @@
 (define *bf-drop-kind-full* (new 'static 'array int32 3 3 4 3)) ;; dark eco, ammo, health in 10
 (define *bf-drop-ammo-full* (new 'static 'array int32 3 6 3 1)) ;; yellow, red, blue in 10 ammo
 
-(defun bf-bag-draw ((bag (pointer int32)) (full (pointer int32)) (n int))
-  "One of the N kinds of BAG (what is left of each), weighted by what is left, taken out; the bag
-   refilled from FULL when empty. Returns the kind's index."
+(defun bf-bag-draw-of ((bag (pointer int32)) (full (pointer int32)) (n int) (mask int))
+  "One of the N kinds of BAG whose bit is set in MASK (what is left of each), weighted by what is left,
+   taken out; the bag refilled from FULL when none of those kinds is left. Returns the kind's index.
+   The kinds outside MASK stay in the bag (round 68: a class takes only what it uses, `bf-drop-roll`)."
   (let ((left 0))
     (dotimes (i n)
-      (+! left (-> bag i))
+      (if (logtest? mask (ash 1 i))
+          (+! left (-> bag i))
+          )
       )
     (when (<= left 0)
+      (set! left 0)
       (dotimes (i n)
         (set! (-> bag i) (-> full i))
-        (+! left (-> full i))
+        (if (logtest? mask (ash 1 i))
+            (+! left (-> full i))
+            )
         )
       )
-    (let ((r (the int (mod (rand-uint31-gen *random-generator*) (the uint left))))
+    (let ((r (the int (mod (rand-uint31-gen *random-generator*) (the uint (max 1 left)))))
           (k 0)
           )
-      (while (>= r (-> bag k))
-        (set! r (- r (-> bag k)))
+      (while (or (not (logtest? mask (ash 1 k))) (>= r (-> bag k)))
+        (if (logtest? mask (ash 1 k))
+            (set! r (- r (-> bag k)))
+            )
         (+! k 1)
         )
       (+! (-> bag k) -1)
@@ -2466,17 +2607,163 @@
     )
   )
 
-(defun bf-drop-roll ()
-  "A pickup's kind, its index in `*bf-drop-types*`: dark eco 30 %, ammo 40 % (yellow 60, red 30,
-   blue 10 % of it), health 30 % (the author's shares), exact over each bag of 10 (`bf-bag-draw`).
+(defun bf-bag-draw ((bag (pointer int32)) (full (pointer int32)) (n int))
+  "One of the N kinds of BAG (what is left of each), weighted by what is left, taken out; the bag
+   refilled from FULL when empty. Returns the kind's index."
+  (bf-bag-draw-of bag full n -1)
+  )
+
+(defun bf-class-eco-drop ((class int))
+  "The eco the fallen units leave a player playing CLASS (round 68, the author's wish: eco only to the
+   characters who need it), its index in `*bf-drop-types*`, -1 for none: the jetpacks' dark eco (their
+   boost), the Baron's green eco (his gauge), Krew's dark eco (his missiles), the spider's blue eco
+   (its sprint), Jak's and the wastelander's dark eco (the stock game's). Krew's missiles from the sky
+   run on dark eco since round 73 (the author's wish; red eco in rounds 68 to 72). Sig's share is
+   the dark ammo (BF_DROP_ROCKETS) since round 77: it fills his blast's gauge and his grenades."
+  (case class
+    ((BF_CLASS_BLUE_JETPACK BF_CLASS_RED_JETPACK BF_CLASS_JAK BF_CLASS_WASTELANDER) 0)
+    ;; Krew's missiles (round 73)
+    ((BF_CLASS_KREW) 0)
+    ;; Sig's blast refills with the dark ammo (round 77, the author's wish; dark eco in rounds 70 to 76)
+    ((BF_CLASS_SIG) BF_DROP_ROCKETS)
+    ((BF_CLASS_BARON) BF_DROP_GREEN)
+    ((BF_CLASS_SPYDROID) BF_DROP_BLUE)
+    (else -1)
+    )
+  )
+
+(defun bf-class-ammo-drop ((class int))
+  "The ammo the fallen units leave a player playing CLASS (round 68, the author's wish: ammo only to the
+   characters who carry it), as bits of `*bf-drop-ammo-full*`'s kinds: 1 yellow, 2 red, 4 blue. The
+   foot guards all three (rifle, grenades, tazer), Jak and the wastelander too (their guns), Ashelin
+   yellow (her pistols), Sig red (his shots, round 72); the jetpacks' and the robotguard's guns, the
+   spider, the Baron and Krew spend none."
+  (case class
+    ((BF_CLASS_BLUE_GUARD BF_CLASS_RED_GUARD BF_CLASS_JAK BF_CLASS_WASTELANDER) 7)
+    ((BF_CLASS_ASHELIN) 1)
+    ((BF_CLASS_SIG) 2)
+    (else 0)
+    )
+  )
+
+(defun bf-class-dark-ammo? ((class int))
+  "#t for a class that fires dark ammo (a fallen jetpack guard's rockets, a robotguard's grenades): the
+   jetpacks, the robotguard and Ashelin (her grenades), round 68."
+  (or (= class BF_CLASS_BLUE_JETPACK) (= class BF_CLASS_RED_JETPACK) (= class BF_CLASS_ROBOGUARD) (= class BF_CLASS_ASHELIN)
+      ;; Krew's rockets from the sky (round 69), Sig's grenades (round 72)
+      (= class BF_CLASS_KREW) (= class BF_CLASS_SIG)
+      )
+  )
+
+;; Round 73 (the author's wishes): a health pack only for a hurt player, a pickup only from a unit he
+;; killed himself.
+(defun bf-player-hurt? ()
+  "#t while Jak's health is below his full bar (`bf-class-health`: his class's full health)."
+  (and *target* (< (-> *target* fact health) (-> *target* fact health-max)))
+  )
+
+(defun bf-player-kill? ((proc process))
+  "#t when the player killed unit PROC: the last foe that hit it, within 5 s (`bf-hit-by`), is Jak (his
+   class's shots, blows and blasts all come from him) or one of Krew's clones (the player's own,
+   battlefront-krew.gc, whose blows come from the clone)."
+  (let ((killer (bf-hit-by proc (seconds 5))))
+    (and killer (or (= killer *target*) (= (-> killer type symbol) 'bf-krew-clone)))
+    )
+  )
+
+(defun bf-drop-roll ((class int))
+  "A pickup's kind for a player playing CLASS, its index in `*bf-drop-types*`: eco 30 %, ammo 40 %
+   (yellow 60, red 30, blue 10 % of it), health 30 % (the author's shares), exact over each bag of 10
+   (`bf-bag-draw-of`). Since round 68 (the author's wish) only what the class uses: its own eco
+   (`bf-class-eco-drop`: the Baron's green, Krew's dark...), its own ammo (`bf-class-ammo-drop`), and
+   health for all, the shares of the rest kept between them (the Baron: green eco 3 in 6, health 3).
    A draw at each pickup gave health 50 times in 108 over three battles, with rand-vu and then
    rand-uint31-gen, whose code gives 30 % in 200000 draws simulated away from the game: the cause
-   was not found, the bags make the shares exact whatever it is."
-  (case (bf-bag-draw (-> *bf-drop-bags* kind) *bf-drop-kind-full* 3)
-    ((0) 0)
-    ((1) (+ 1 (bf-bag-draw (-> *bf-drop-bags* ammo) *bf-drop-ammo-full* 3)))
-    (else 4)
+   was not found, the bags make the shares exact whatever it is.
+   Round 73 (the author's wish): health only while the player is hurt (`bf-player-hurt?`); with
+   nothing left to give (a full robotguard, which needs neither eco nor ammo), -1: no pickup."
+  (let* ((eco (bf-class-eco-drop class))
+         (ammo (bf-class-ammo-drop class))
+         (kinds (logior (if (>= eco 0) 1 0) (if (nonzero? ammo) 2 0) (if (bf-player-hurt?) 4 0)))
+         )
+    (if (zero? kinds)
+        (return -1)
+        )
+    (case (bf-bag-draw-of (-> *bf-drop-bags* kind) *bf-drop-kind-full* 3 kinds)
+      ((0) eco)
+      ((1) (+ 1 (bf-bag-draw-of (-> *bf-drop-bags* ammo) *bf-drop-ammo-full* 3 ammo)))
+      (else 4)
+      )
     )
+  )
+
+;; The stock sound player by spec, kept by battlefront.gc, whose `sound-play-by-spec` filters a
+;; fight's sounds (`bf-sound-allowed?`).
+(define-extern *bf-stock-sound-play-by-spec* (function sound-spec sound-id vector sound-id :behavior process-drawable))
+
+;; The player's blasts heard (round 71, the author's report: the grenades' and missiles' blasts
+;; unheard). The battle's sound filter let a sound farther than 20 m from the ear go only while the
+;; frame's budget had room, which a big battle fills (battlefront.gc `bf-sound-allowed?`), and a
+;; placed sound fades out at 30 m unless its bank says otherwise (game/overlord/jak3/srpc.cpp
+;; fo_max): a grenade 14 m ahead of the player, or a missile 60 m away, was rarely heard. Their
+;; sound specs (static-sound-spec, whose fall-off takes plain numbers) are at full volume within 20 m
+;; of the ear and heard to 100 m.
+(defun bf-blast-sound ((spec sound-spec) (at vector))
+  "A blast of the player's own (his rockets, grenades and missiles, Sig's dark blast) at AT: SPEC
+   played by the stock player, past the battle's sound filter. Returns nothing."
+  (*bf-stock-sound-play-by-spec* spec (new-sound-id) at)
+  (none)
+  )
+
+;; Jak 1's eco sounds (round 68, the author's wish "the look, effect and sound of green and red eco
+;; from Jak 1"): at install, scripts/modding/mod_models.py takes Jak 1's green and red eco sounds off
+;; the player's Jak 1 disc (its COMMON bank: get-green-eco, get-red-eco, green-eco-idle, red-eco-idle)
+;; into custom_assets/jak3/sounds/sfx/BFSOUNDS, under names of the mod's own (bf-get-green...), and the
+;; build appends them to Jak 3's COMMON bank (game.gp). Their names are the mod's so that no stock
+;; sound changes: Jak 3's health pickup plays the stock names green-eco-idle and g-eco-pickup, which
+;; no Jak 3 bank holds. Without Jak 1's disc their WAVs are missing and Jak 3's own sounds play
+;; instead. Until round 71 the bank held them as written (bf-get-green), which the game never finds:
+;; it looks a sound up in capitals with - as _ (Lisp wiki jak3 4.46), so they never played.
+(defmacro bf-jak1-sounds? ()
+  "#t when the build found Jak 1's eco sounds (decided as the code compiles)."
+  (if (file-exists? "custom_assets/jak3/sounds/sfx/BFSOUNDS/BF_GET_GREEN_0.wav") '#t '#f)
+  )
+
+(defconstant BF_ECO_SOUND_GREEN_GET 0)
+(defconstant BF_ECO_SOUND_RED_GET 1)
+(defconstant BF_ECO_SOUND_BLUE_GET 2) ;; round 73 (the author's wish: blue eco sounds as in Jak 1)
+
+;; The hum of a green, red or blue eco pickup the fallen units leave (`bf-eco-idle-sound!`).
+(define *bf-green-idle* (static-sound-spec "bf-green-idle" :group 0 :fo-max 15))
+(define *bf-red-idle* (static-sound-spec "bf-red-idle" :group 0 :fo-max 15))
+(define *bf-blue-idle* (static-sound-spec "bf-blue-idle" :group 0 :fo-max 15))
+
+(defun bf-eco-sound ((which int) (at vector))
+  "The sound of eco WHICH (BF_ECO_SOUND_*) taken at AT: Jak 1's when the build has it
+   (`bf-jak1-sounds?`), else Jak 3's green eco pickup for all."
+  (if (bf-jak1-sounds?)
+      (case which
+        ((BF_ECO_SOUND_GREEN_GET) (sound-play "bf-get-green" :position at))
+        ((BF_ECO_SOUND_BLUE_GET) (sound-play "bf-get-blue" :position at))
+        (else (sound-play "bf-get-red" :position at))
+        )
+      (sound-play "get-green-eco" :position at)
+      )
+  (none)
+  )
+
+(defun bf-eco-idle-sound! ((col process-drawable) (kind pickup-type))
+  "A green, red or blue eco pickup COL just born (`bf-spawn-drops`) hums as Jak 1's (its ambient sound's
+   spec replaced) when the build has Jak 1's sounds; else it keeps the stock name, which no Jak 3 bank
+   holds. Blue since round 73."
+  (when (and (bf-jak1-sounds?) (nonzero? (-> col sound)) (-> col sound))
+    (case kind
+      (((pickup-type eco-green)) (set! (-> col sound spec) *bf-green-idle*))
+      (((pickup-type eco-red)) (set! (-> col sound spec) *bf-red-idle*))
+      (((pickup-type eco-blue)) (set! (-> col sound spec) *bf-blue-idle*))
+      )
+    )
+  (none)
   )
 
 (defconstant BF_BLUE_ECO_DROP 0.75) ;; a spider's kill leaves blue eco this often (round 44, the author's "high share")
@@ -2487,7 +2774,7 @@
   )
 
 (defun bf-queue-drop ((proc process))
-  "Maybe leave a pickup where PROC died: 6 of every 10 fallen units leave one, in a random order (a
+  "Maybe leave a pickup where PROC died (a unit the player killed, `bf-unit-killed`): 6 of every 10 fallen units leave one, in a random order (a
    bag of 10 deaths holding 6, where a chance at each death gave less in two long battles): dark eco
    (the jetpack's boost) 30 %, ammo 40 % (of it yellow, the rifle's reserve, 60 %, red, grenades,
    30 %, blue, which recharges the tazer at once, 10 %), health 30 % (the author's shares). Each one
@@ -2500,7 +2787,11 @@
    A unit the player's spider killed (the last foe that hit it, `bf-hit-by`) also leaves Jak and
    Daxter's blue eco, BF_BLUE_ECO_DROP of the time: the spider's sprint (round 44). Since round 58
    the player's spider alone (the author's wish): an AI spider's kills left it for every class, of
-   no use to any but the spider."
+   no use to any but the spider.
+   Round 68 (the author's wish): what a pickup holds depends on the class the player plays: ammo
+   only for a class that carries it, eco only for one that needs it, and that class's own eco
+   (`bf-drop-roll`): a Baron sees green eco and health, Krew dark eco and health, a foot guard ammo
+   and health. The rockets and grenades go only to the classes that fire them (`bf-class-dark-ammo?`)."
   (let ((killer (bf-hit-by proc (seconds 5))))
     (when (and killer
                (= killer *target*)
@@ -2527,6 +2818,8 @@
                (type? proc process-drawable)
                (< (-> *bf* drop-count) BF_DROP_MAX)
                (zero? (bf-bag-draw bag *bf-rocket-bag-full* 2))
+               ;; round 68: only for a player who fires them
+               (bf-class-dark-ammo? (-> *bf* class))
                )
       (let ((i (-> *bf* drop-count)))
         (set! (-> *bf* drop-kind i) (the-as int (-> *bf-drop-types* BF_DROP_ROCKETS)))
@@ -2545,13 +2838,15 @@
       (+! (-> *bf* bag-deaths) -1)
       (when drop?
         (+! (-> *bf* bag-drops) -1)
-        (let ((k (bf-drop-roll))
+        (let ((k (bf-drop-roll (-> *bf* class)))
               (i (-> *bf* drop-count))
               )
-          (set! (-> *bf* drop-kind i) (the-as int (-> *bf-drop-types* k)))
-          (+! (-> *bf-drop-kinds* k) 1)
-          (vector-copy! (-> *bf* drop-pos i) (-> (the-as process-drawable proc) root trans))
-          (+! (-> *bf* drop-count) 1)
+          (when (>= k 0)
+            (set! (-> *bf* drop-kind i) (the-as int (-> *bf-drop-types* k)))
+            (+! (-> *bf-drop-kinds* k) 1)
+            (vector-copy! (-> *bf* drop-pos i) (-> (the-as process-drawable proc) root trans))
+            (+! (-> *bf* drop-count) 1)
+            )
           )
         )
       )
@@ -2620,7 +2915,10 @@
           )
         )
       )
-    (bf-queue-drop proc)
+    ;; round 73 (the author's wish): a unit the player did not kill leaves nothing
+    (if (bf-player-kill? proc)
+        (bf-queue-drop proc)
+        )
     )
   (none)
   )
@@ -2634,6 +2932,22 @@
          (and (>= other 0) (!= other team))
          )
        )
+  )
+
+(defun bf-fill-blow-shapes ((probe vector) (shapes (pointer collide-shape)) (most int))
+  "The collide shapes a blow around PROBE (its w the radius) may strike, into SHAPES (MOST at most):
+   the ones of *actor-hash* (fill-actor-list-for-box), then Jak's (round 79, the author's report:
+   the AI champions' blows never reached the player's champion). Jak's shape is in
+   *collide-player-list* (logic-target.gc makes it hit-by-others), which the actor hash is not made
+   of, so a probe of the hash alone never finds the player. The caller tells foes from friends
+   (`bf-foe?`) and keeps the player's own blows off Jak. Returns how many shapes it put."
+  (let ((n (fill-actor-list-for-box *actor-hash* probe shapes most)))
+    (when (and *target* (< n most))
+      (set! (-> shapes n) (-> *target* control))
+      (+! n 1)
+      )
+    n
+    )
   )
 
 (defconstant BF_HOVER_CEILING (meters 15)) ;; a jetpack guard flies this high over its nav poly's middle at most:
