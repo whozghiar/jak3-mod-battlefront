@@ -10,6 +10,10 @@
 (define-extern bf-guard-clips (function process-drawable none))
 ;; MOD battlefront -- its attack-controller type: a blue spider robot fights for the Freedom League (round 47)
 (define-extern bf-attacker-type (function process int int))
+;; MOD battlefront -- shocked in a battle, it tumbles before it blows up (round 66)
+(define-extern bf-shock-tumble? (function process symbol))
+;; MOD battlefront -- a blue spider robot's eye stays blue when alerted (round 75)
+(define-extern bf-blue-bot? (function process symbol))
 
 ;; DECOMP BEGINS
 
@@ -376,29 +380,51 @@
 (defstate knocked (spydroid)
   :virtual #t
   :enter (behavior ()
-    (sound-play "droid-explode")
-    (cond
-      ((logtest? (-> group-kg-small-explosion flags) (sp-group-flag sp13))
-       (vector-copy!
-         (-> *launch-matrix* trans)
-         (vector+float*! (new 'stack-no-clear 'vector) (-> self root trans) *up-vector* 2048.0)
+    ;; MOD battlefront -- shocked in a battle (round 66): no blast yet, its tumble first (this state's code)
+    (when (not (bf-shock-tumble? self))
+      (sound-play "droid-explode")
+      (cond
+        ((logtest? (-> group-kg-small-explosion flags) (sp-group-flag sp13))
+         (vector-copy!
+           (-> *launch-matrix* trans)
+           (vector+float*! (new 'stack-no-clear 'vector) (-> self root trans) *up-vector* 2048.0)
+           )
+         (part-tracker-spawn part-tracker-subsampler :to *entity-pool* :group group-kg-small-explosion)
          )
-       (part-tracker-spawn part-tracker-subsampler :to *entity-pool* :group group-kg-small-explosion)
-       )
-      (else
-        (vector-copy!
-          (-> *launch-matrix* trans)
-          (vector+float*! (new 'stack-no-clear 'vector) (-> self root trans) *up-vector* 2048.0)
+        (else
+          (vector-copy!
+            (-> *launch-matrix* trans)
+            (vector+float*! (new 'stack-no-clear 'vector) (-> self root trans) *up-vector* 2048.0)
+            )
+          (part-tracker-spawn part-tracker :to *entity-pool* :group group-kg-small-explosion)
           )
-        (part-tracker-spawn part-tracker :to *entity-pool* :group group-kg-small-explosion)
         )
+      (if (not (-> *setting-control* user-current gun-special-mode))
+          (drop-pickup (-> self fact) #t *entity-pool* (-> self fact) 0 #f)
+          )
+      (cleanup-for-death self)
       )
-    (if (not (-> *setting-control* user-current gun-special-mode))
-        (drop-pickup (-> self fact) #t *entity-pool* (-> self fact) 0 #f)
-        )
-    (cleanup-for-death self)
     )
-  :code sleep-code
+  :code (behavior ()
+    ;; MOD battlefront -- the shocked spider's tumble (round 66): its knocked0 clip and its landing, as
+    ;; out of a ship, then its blast (this state again, the shock taken off)
+    (when (bf-shock-tumble? self)
+      (ja-channel-push! 1 (seconds 0.05))
+      (ja-no-eval :group! spydroid-knocked0-ja :num! (seek!) :frame-num 0.0)
+      (until (ja-done? 0)
+        (suspend)
+        (ja :num! (seek!))
+        )
+      (ja-no-eval :group! spydroid-knocked0-land-ja :num! (seek!) :frame-num 0.0)
+      (until (ja-done? 0)
+        (suspend)
+        (ja :num! (seek!))
+        )
+      (set! (-> self incoming knocked-type) (knocked-type none))
+      (go-virtual knocked)
+      )
+    (sleep-code)
+    )
   )
 
 (defstate die-falling (spydroid)
@@ -807,7 +833,9 @@
       4699
       (new 'static 'vector :x -245.76 :y -122.88 :z 901.12 :w 573440.0)
       )
-    (let ((v1-8 arg0))
+    ;; MOD battlefront -- the Freedom League's blue spider robot keeps its calm blue lights at every
+    ;; alert level (round 75): the stock orange and red ones read as a Krimzon Guard robot's
+    (let ((v1-8 (if (bf-blue-bot? this) (the-as uint 0) arg0)))
       (cond
         ((zero? v1-8)
          (add-connection
@@ -1328,6 +1356,12 @@
   (set! (-> this sensor-lights 2 part-index) (-> this part-ids 8))
   (set! (-> this sensor-lights 2 joint) 6)
   (set! (-> this sensor-lights 2 offset quad) (the-as uint128 0))
+  ;; MOD battlefront -- the blue spider robot's sensor flashes blue, not red (round 75)
+  (when (bf-blue-bot? this)
+    (set! (-> this sensor-lights 0 part-index) (-> this part-ids 0))
+    (set! (-> this sensor-lights 1 part-index) (-> this part-ids 1))
+    (set! (-> this sensor-lights 2 part-index) (-> this part-ids 2))
+    )
   (set! (-> this anim-shuffle) 3)
   (set! (-> this anim-walk) 4)
   (set! (-> this speed-walk) 16384.0)

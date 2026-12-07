@@ -33,14 +33,46 @@
 ;; and no shield until round 61 (800 of 24 a guard: down to a quarter in a minute)
 (defconstant BF_ARTIFACT_HP 4800.0)
 (defconstant BF_ARTIFACT_SHIELD_HP 1200.0) ;; its shield's: a quarter of its own (round 62, the author's wish)
-(defconstant BF_ARTIFACT_SHIELD_SIZE 6.2) ;; the shield's radius in meters, around its middle: the statue inside
+(defconstant BF_ARTIFACT_SHIELD_SIZE 8.9) ;; the shield's radius in meters, around its middle: the statue inside (6.2 until round 71)
 (defconstant BF_ARTIFACT_SHIELD_HEAT 0.2) ;; each hit on the shield heats it this much (red, then fading, shield-sphere.gc)
 (defconstant BF_ARTIFACT_FLASH (seconds 0.3)) ;; a hit on the artifact makes it flash red this long
-(defconstant BF_ARTIFACT_SCALE 0.7)       ;; of the statue's size (10.8 m tall, 11.8 m wide): 7.6 m tall
-(defconstant BF_ARTIFACT_MIDDLE (meters 3.8)) ;; its middle over its feet: its shapes' and its shield's, where the units aim
-(defconstant BF_ARTIFACT_SINK (meters 9))  ;; destroyed, it sinks this deep (out of sight) over BF_ARTIFACT_END_WAIT
+;; Round 72 (the author's wish: a larger Oracle and shield): its full size, everything round it 1/0.7
+;; times round 71's (0.7 of its size, 7.6 m tall; its middle 3.8 m up, its shield 6.2 m, its shapes
+;; 6 and 4.5 m, its nav radius 5 m, its sink 9 m, its last bursts 5.5 m from its foot)
+(defconstant BF_ARTIFACT_SCALE 1.0)       ;; of the statue's size: 10.8 m tall, 11.8 m wide
+(defconstant BF_ARTIFACT_MIDDLE (meters 5.4)) ;; its middle over its feet: its shapes' and its shield's, where the units aim
+(defconstant BF_ARTIFACT_SINK (meters 13))  ;; destroyed, it sinks this deep (out of sight) over BF_ARTIFACT_END_WAIT
+(defconstant BF_ARTIFACT_OUTER (meters 8.6)) ;; its shapes: an outer sphere around its middle,
+;; holding two solid ones that the shots, the blows and Jak meet, fitted to the statue (round 76, the
+;; author's wish: every unit and champion collides with it; until then one sphere of 6.4 m around its
+;; middle, 3.4 m across at its feet where its base is 6.2): its base's and its top's, their middles
+;; this high over its feet (the model's widest: 6.2 m up to 2 m, 5.3 m at 7 m, 2.8 m at 10 m)
+(defconstant BF_ARTIFACT_LOW_Y (meters 3.1))
+(defconstant BF_ARTIFACT_LOW_R (meters 6.2))
+(defconstant BF_ARTIFACT_HIGH_Y (meters 6.5))
+(defconstant BF_ARTIFACT_HIGH_R (meters 5.5))
+;; its base's radius (round 76): the units' nav meshes go round it (`bf-artifact-nav-join`), the
+;; special characters and Krew's clones are held out of it up to its top (`bf-artifact-keep-out!`);
+;; 7.1 m and unused until then
+(defconstant BF_ARTIFACT_NAV (meters 6.2))
+;; the column's height: the statue's to its crown (10.8 m tall, its last 0.8 m 2.8 m across: a unit
+;; up there 5.6 m off its axis, seen in the round 76 test, stood clear of it)
+(defconstant BF_ARTIFACT_TOP (meters 10))
+(defconstant BF_ARTIFACT_BURST_RING (meters 7.9)) ;; its last bursts this far from its foot
 (defconstant BF_ARTIFACT_POINT 2)         ;; its battle point in Spargus's table (battlefront-h.gc)
-(defconstant BF_ARTIFACT_END_WAIT (seconds 4)) ;; destroyed, its explosion plays this long before the result page (round 59)
+(defconstant BF_ARTIFACT_END_WAIT (seconds 10)) ;; destroyed, its explosion plays this long before the result page (round 59; 4 s until round 73's blast, 7 s until round 78)
+;; Its blast (round 73, the author's wish: a very big nuclear explosion, every unit dead): the Super
+;; Nova's cloud (battlefront-player.gc `bf-nuke-cloud`), its dome this many times the Super Nova's,
+;; over BF_ARTIFACT_END_WAIT; a wave from its feet at this speed out to this reach (the whole war
+;; zone: the Krimzon Guard's base is 420 m away), striking every unit it passes (`bf-artifact-wave`)
+;; for this many points, its front shown by shock rings out to BF_NUKE_SHOW (`bf-artifact-wave-look`:
+;; the cloud alone looked small from the camera's 150 m, seen in the round 73 test). The wave
+;; reaches its end in 4 s: at 150 m a second, units 630 m off still stood 4 s in (round 73 test)
+(defconstant BF_NUKE_DOME 6.0) ;; round 75 (the author's wish: much bigger, more imposing): 5 until then; 8 filled the screen
+(defconstant BF_NUKE_SPEED (meters 250))
+(defconstant BF_NUKE_REACH (meters 1000))
+(defconstant BF_NUKE_DMG 10000.0)
+(defconstant BF_NUKE_SHOW (meters 130))
 (defconstant BF_ARTIFACT_BLASTS 4)        ;; bursts of its explosion, one every 0.3 s
 ;; where it stands: in place of Spargus's white eco fountain, in the middle of wascitya (round 61, the
 ;; author's wish: the troops spread wider around it; Jak 3's light-eco-vent-27 of wascitya, which
@@ -55,7 +87,7 @@
 
 (defskelgroup skel-bf-artifact bf-oracle bf-oracle-lod0-jg bf-oracle-idle-ja
               ((bf-oracle-lod0-mg (meters 999999)))
-              :bounds (static-spherem 0 5 0 12)
+              :bounds (static-spherem 0 7 0 16)
               )
 
 (deftype bf-artifact (process-focusable)
@@ -241,10 +273,45 @@
     )
   )
 
+(defbehavior bf-artifact-push-units bf-artifact ()
+  "Every frame of the standing Oracle (round 76): every unit of the battle on a nav mesh (a
+   nav-enemy: guards, robotguards, spider robots, flying turrets) awake and alive inside its base, pushed out
+   across to BF_ARTIFACT_NAV + its own nav radius (`bf-artifact-keep-out!`, its collision moved with
+   it). Its nav sphere (`bf-artifact-nav-join`) steers the guards round it, but the round 76 test
+   found robotguards and spider robots 3.6 to 5.6 m from its axis, and a flying turret 1.2 m, 8 m up.
+   Returns how many it pushed."
+  (let ((probe (vector-copy! (new 'stack-no-clear 'vector) (-> self root trans)))
+        (shapes (new 'stack-no-clear 'array 'collide-shape 64))
+        (pos (new 'stack-no-clear 'vector))
+        (n 0)
+        )
+    (+! (-> probe y) BF_ARTIFACT_MIDDLE)
+    (set! (-> probe w) (+ BF_ARTIFACT_NAV (meters 4)))
+    (countdown (i (fill-actor-list-for-box *actor-hash* probe shapes 64))
+      (let ((shape (as-type (-> shapes i) collide-shape)))
+        (when shape
+          (let ((proc (-> shape process)))
+            (when (and (type? proc nav-enemy) (>= (bf-unit-team proc) 0) (not (focus-test? (the-as process-focusable proc) inactive disable dead)))
+              (vector-copy! pos (-> shape trans))
+              (when (bf-artifact-keep-out! pos (fmax (meters 0.5) (-> shape nav-radius)))
+                (move-to-point! shape pos)
+                (+! n 1)
+                )
+              )
+            )
+          )
+        )
+      )
+    n
+    )
+  )
+
 (defbehavior bf-artifact-post bf-artifact ()
-  "Every frame of the standing artifact: red (its emissive color) every other twentieth of a second
+  "Every frame of the standing artifact: the units inside its base pushed out
+   (`bf-artifact-push-units`, round 76); red (its emissive color) every other twentieth of a second
    for BF_ARTIFACT_FLASH after a hit on it (round 62, the author's wish), its stock look otherwise;
    then its animation's post."
+  (bf-artifact-push-units)
   (let ((dt (- (current-time) (-> self hit-time))))
     (if (and (nonzero? (-> self hit-time)) (< dt BF_ARTIFACT_FLASH) (zero? (logand (/ dt (seconds 0.05)) 1)))
         (set-vector! (-> self draw color-emissive) 0.9 0.05 0.05 1.0)
@@ -277,6 +344,114 @@
   :post bf-artifact-post
   )
 
+(defbehavior bf-artifact-wave bf-artifact ((radius float))
+  "The Oracle's blast's wave (round 73) at RADIUS from its feet: every unit of the battle within it
+   (either side's, the player too since round 74), awake and alive (round 77: not the units asleep in
+   the city's pools), struck as by an explosion for BF_NUKE_DMG points from
+   the Oracle (`bf-boss-send-attack`, battlefront-h.gc `bf-attack-damage`): each dies its own death,
+   the guards thrown and dissolving in purple sparks, the jetpacks and robots exploding; no kill is
+   the player's, and no loss counts (`bf-nuke-on?`). Its own function, so that the actor list leaves
+   the dying Oracle's stack before it suspends. Returns how many it struck."
+  (let ((probe (vector-copy! (new 'stack-no-clear 'vector) (-> *bf-nuke* pos)))
+        (shapes (new 'stack-no-clear 'array 'collide-shape 256))
+        (n 0)
+        )
+    (set! (-> probe w) radius)
+    (countdown (i (fill-actor-list-for-box *actor-hash* probe shapes 256))
+      (let ((shape (as-type (-> shapes i) collide-shape)))
+        (when shape
+          (let ((proc (the-as process-focusable (-> shape process))))
+            (when (and (!= proc *target*)
+                       (>= (bf-unit-team proc) 0)
+                       ;; awake: the units asleep in the city's pools (inactive, disable) left alone (round 77:
+                       ;; struck, their reaction drew a body never set up, and the game crashed)
+                       (not (focus-test? proc inactive disable dead))
+                       (< (vector-vector-distance (-> proc root trans) (-> *bf-nuke* pos)) radius)
+                       )
+              (bf-boss-send-attack proc self BF_NUKE_DMG (penetrate explode) 'explode)
+              (+! n 1)
+              )
+            )
+          )
+        )
+      )
+    ;; the player too (round 74, the author's report: the blast spared him), whatever his class: Jak
+    ;; takes the hits of every class (battlefront.gc `bf-target-attacked`, which lets this one through
+    ;; his side, his shield and a special character's hit reaction)
+    (when (and *target* (or (bf-avatar-alive?) (= (-> *bf* class) BF_CLASS_JAK)) (not (focus-test? *target* dead))
+               (< (vector-vector-distance (-> *target* control trans) (-> *bf-nuke* pos)) radius)
+               )
+      (bf-boss-send-attack *target* self BF_NUKE_DMG (penetrate explode) 'explode)
+      (+! n 1)
+      )
+    n
+    )
+  )
+
+(defbehavior bf-artifact-wave-look bf-artifact ((radius float))
+  "The Oracle's blast's wave made big (round 73, the author's wish \"a very big nuclear explosion\"):
+   three of the Super Nova's shock rings (group-gun-dark3-ring) at random points of its front, RADIUS
+   from its feet, while within BF_NUKE_SHOW. Returns nothing."
+  (when (< radius BF_NUKE_SHOW)
+    (dotimes (k 3)
+      (let ((a (rand-vu-float-range 0.0 65536.0)))
+        (set-vector! (-> *launch-matrix* trans)
+                     (+ (-> *bf-nuke* pos x) (* radius (sin a)))
+                     (+ (-> *bf-nuke* pos y) (meters 1))
+                     (+ (-> *bf-nuke* pos z) (* radius (cos a)))
+                     1.0
+                     )
+        (part-tracker-spawn part-tracker :to *entity-pool* :group group-gun-dark3-ring)
+        )
+      )
+    )
+  (none)
+  )
+
+(defun bf-nuke-view-yaw ((pos vector))
+  "The battle camera's heading for the Oracle's blast at POS (round 75): of 8 headings around the
+   player's, the one where the scenery lets the camera go farthest back (BF_NUKE_CAM_DIST at
+   BF_NUKE_CAM_PITCH from BF_NUKE_CAM_HEIGHT over POS, probed as the camera's own probe does,
+   battlefront-player.gc `bf-cam-rig-update`): in Spargus that probe stopped it 100 m off, inside the
+   cloud. Returns that heading."
+  (let ((cq (new 'stack-no-clear 'collide-query))
+        (pivot (vector-copy! (new 'stack-no-clear 'vector) pos))
+        (best-yaw (-> *bf* view-yaw))
+        (best -1.0)
+        )
+    (+! (-> pivot y) BF_NUKE_CAM_HEIGHT)
+    (dotimes (i 8)
+      (let ((yaw (+ (-> *bf* view-yaw) (* (the float i) (degrees 45))))
+            (back (- BF_NUKE_CAM_DIST))
+            )
+        (vector-copy! (-> cq start-pos) pivot)
+        (set-vector! (-> cq move-dist)
+                     (* back (sin yaw) (cos BF_NUKE_CAM_PITCH))
+                     (* back (sin BF_NUKE_CAM_PITCH))
+                     (* back (cos yaw) (cos BF_NUKE_CAM_PITCH))
+                     1.0
+                     )
+        (set! (-> cq radius) (meters 0.4))
+        (set! (-> cq collide-with) (collide-spec backgnd obstacle))
+        (set! (-> cq ignore-process0) *target*)
+        (set! (-> cq ignore-process1) #f)
+        (set! (-> cq ignore-pat) (new 'static 'pat-surface :nocamera #x1 :probe #x1 :noendlessfall #x1))
+        (set! (-> cq action-mask) (collide-action solid))
+        (let* ((t (fill-and-probe-using-line-sphere *collide-cache* cq))
+               (free (if (>= t 0.0) t 1.0))
+               )
+          (when (< best free)
+            (set! best free)
+            (set! best-yaw yaw)
+            )
+          )
+        )
+      )
+    (format 0 "battlefront: the blast's camera heading ~R, ~M free~%" best-yaw (* best BF_NUKE_CAM_DIST))
+    best-yaw
+    )
+  )
+
 (defstate die (bf-artifact)
   :virtual #t
   :enter (behavior ()
@@ -296,23 +471,48 @@
     ;; (until round 62 also the red gun 3's burst: a glowing sphere that hid the Oracle as it sank)
     (sound-play "explosion" :position (-> self root trans))
     (activate! *camera-smush-control* 1228.8 45 1275 1.0 0.9 (-> *display* camera-clock))
+    ;; the music cut (round 78, the author's wish): the blast in silence, then Jak 3's ending music
+    ;; with the result page (the code below)
+    (remove-setting! 'music-volume)
+    (set-setting! 'music-volume 'abs 0.0 0)
+    ;; its blast (round 73): the Super Nova's cloud BF_NUKE_DOME times as big, the battle camera far
+    ;; off on it, its wave (the code below)
+    (set! (-> *bf-nuke* from) (-> *display* game-clock frame-counter))
+    (vector-copy! (-> *bf-nuke* pos) (-> self root trans))
+    ;; the camera's heading the clearest of the scenery (round 75)
+    (set! (-> *bf* view-yaw) (bf-nuke-view-yaw (-> self root trans)))
+    (bf-nuke-cloud (-> self root trans) BF_NUKE_DOME BF_ARTIFACT_END_WAIT)
     (let ((prim (-> self root root-prim)))
       (set! (-> prim prim-core collide-as) (collide-spec))
       (set! (-> prim prim-core collide-with) (collide-spec))
       )
+    ;; and off the nav meshes' spheres (round 76, `bf-artifact-nav-join`): it sinks
+    (logclear! (-> self root nav-flags) (nav-flags has-root-sphere))
     )
   :code (behavior ()
     "Round 63: the Oracle sinks BF_ARTIFACT_SINK into the ground over BF_ARTIFACT_END_WAIT, tilting
      back and shaking, amid more bursts (BF_ARTIFACT_BLASTS, the Krimzon Guard's explosion, on the
-     ground around its foot); then, out of sight, the Krimzon Guard's victory (`*bf*` winner, the battle over)
-     if the battle still runs, and it goes."
+     ground around its foot); its blast's wave (round 73) goes out BF_NUKE_SPEED a second and strikes
+     every 0.1 s the units it reached (`bf-artifact-wave`), out to BF_NUKE_REACH then all there until
+     the end; then, out of sight, the Krimzon Guard's victory (`*bf*` winner, the battle over) if the
+     battle still runs, with Jak 3's ending music (round 78, the author's wish: the credits' music,
+     title-obs.gc target-credits' 'mcredits, at the player's own music volume, on its one level),
+     and it goes."
     (let ((t0 (current-time))
           (blasts 0)
           (base (vector-copy! (new 'stack-no-clear 'vector) (-> self root trans)))
           (quat0 (quaternion-copy! (new 'stack-no-clear 'quaternion) (-> self root quat)))
           (tilt (new 'stack-no-clear 'quaternion))
+          (wave-time (the-as time-frame 0))
           )
       (until (time-elapsed? t0 BF_ARTIFACT_END_WAIT)
+        (when (time-elapsed? wave-time (seconds 0.1))
+          (set! wave-time (current-time))
+          (let ((r (fmin BF_NUKE_REACH (* BF_NUKE_SPEED (/ (the float (- (current-time) t0)) (the float (seconds 1)))))))
+            (bf-artifact-wave r)
+            (bf-artifact-wave-look r)
+            )
+          )
         (let ((f (/ (the float (- (current-time) t0)) (the float BF_ARTIFACT_END_WAIT))))
           ;; its fall speeds up (f squared), a shake across that fades as it goes down
           (vector-copy! (-> self root trans) base)
@@ -329,9 +529,9 @@
           ;; hid it as it sank)
           (let ((a (* (the float blasts) (degrees 100))))
             (vector-copy! (-> *launch-matrix* trans) base)
-            (+! (-> *launch-matrix* trans x) (* (meters 5.5) (sin a)))
+            (+! (-> *launch-matrix* trans x) (* BF_ARTIFACT_BURST_RING (sin a)))
             (+! (-> *launch-matrix* trans y) (meters 0.5))
-            (+! (-> *launch-matrix* trans z) (* (meters 5.5) (cos a)))
+            (+! (-> *launch-matrix* trans z) (* BF_ARTIFACT_BURST_RING (cos a)))
             )
           (part-tracker-spawn part-tracker :to *entity-pool* :group group-kg-explosion)
           (sound-play "explosion" :position (-> self root trans))
@@ -343,6 +543,11 @@
     (when (bf-fighting?)
       (set! (-> *bf* winner) BF_TEAM_KG)
       (bf-set-phase! BF_PHASE_OVER)
+      ;; the victory music; the battle's exit takes these settings off (battlefront.gc)
+      (remove-setting! 'music)
+      (set-setting! 'music 'mcredits 0.0 0)
+      (remove-setting! 'sound-excitement)
+      (remove-setting! 'music-volume)
       )
     (while (-> self child)
       (suspend)
@@ -352,30 +557,91 @@
   :post ja-post
   )
 
+(defbehavior bf-artifact-nav-join bf-artifact ()
+  "Its base a sphere that the units on the nav mesh under it steer round (round 76, the author's
+   wish: every unit collides with it): a user of that mesh with no nav control of its own, as a
+   placed prop joins its mesh (nav-mesh.gc `nav-mesh-connect-from-ent`), its root sphere
+   (BF_ARTIFACT_NAV, `has-root-sphere`) among the spheres the mesh gives its units each frame
+   (nav-engine.gc `add-spheres-from-mesh-user-list`), flagged with its backup-collide-as: the
+   guards', robotguards' and spiders' sphere masks hold civilian, the flying turrets' obstacle. Its
+   process's end takes it off the mesh (process-disconnect). Returns #t when it joined."
+  (let ((mesh (find-nearest-nav-mesh (-> self root trans) (meters 20))))
+    (cond
+      ((and mesh (nonzero? (-> mesh user-list)) (add-connection (-> mesh user-list) self nothing self #f (-> self root)))
+       #t
+       )
+      (else
+        (format 0 "battlefront: the Oracle joined no nav mesh~%")
+        #f
+        )
+      )
+    )
+  )
+
+(defun bf-artifact-keep-out! ((pos vector) (body float))
+  "POS, the feet of a body of radius BODY that moves on its own probes (the special characters,
+   battlefront-baron.gc `bf-baron-step`; Krew's clones, battlefront-krew.gc `bf-krew-clone-move`),
+   pushed out across from the standing Oracle's axis to BF_ARTIFACT_NAV + BODY when closer, from 1 m
+   under its feet to its crown (BF_ARTIFACT_TOP): the statue a solid column for them (round 76, the
+   author's wish). Their probes meet the scenery and the props (backgnd, obstacle), not its shape
+   (civilian, which units aim along). Returns #t when it pushed POS."
+  (let ((art (the-as bf-artifact (handle->process (-> *bf-artifact* proc)))))
+    (when (and art (not (focus-test? art dead)))
+      (let* ((c (-> art root trans))
+             (dx (- (-> pos x) (-> c x)))
+             (dz (- (-> pos z) (-> c z)))
+             (dist (sqrtf (+ (* dx dx) (* dz dz))))
+             (keep (+ BF_ARTIFACT_NAV body))
+             )
+        (when (and (< dist keep) (< (- (-> c y) (meters 1)) (-> pos y)) (< (-> pos y) (+ (-> c y) BF_ARTIFACT_TOP)))
+          ;; right on its axis: out along x
+          (when (< dist 1.0)
+            (set! dx 1.0)
+            (set! dz 0.0)
+            (set! dist 1.0)
+            )
+          (set! (-> pos x) (+ (-> c x) (* dx (/ keep dist))))
+          (set! (-> pos z) (+ (-> c z) (* dz (/ keep dist))))
+          #t
+          )
+        )
+      )
+    )
+  )
+
 (defbehavior bf-artifact-init-by-other bf-artifact ((pos vector) (sg skeleton-group))
-  "The artifact on its ground at POS, its model SG: a shape the units' shots and blows meet (the guards'
-   collide-as, civilian, solid, spheres around its middle, BF_ARTIFACT_MIDDLE over its feet, where
-   the units aim: process-focusable get-trans, in the hit-by-others list), its model at
+  "The artifact on its ground at POS, its model SG: a shape the units' shots and blows and Jak meet
+   (the guards' collide-as, civilian, solid: two spheres fitted to the statue, BF_ARTIFACT_LOW_* and
+   BF_ARTIFACT_HIGH_*, round 76; in the hit-by-others list) in a group around its middle,
+   BF_ARTIFACT_MIDDLE over its feet, where the units aim (process-focusable get-trans), its base a
+   sphere of the nav mesh under it (`bf-artifact-nav-join`, round 76), its model at
    BF_ARTIFACT_SCALE playing its idle, facing the Krimzon Guard's camp (round 63: the Oracle looks
    at them), its full health (BF_ARTIFACT_HP), a place in the attack controller as a unit of the
    Freedom League (`bf-city-artifact-attacker!`), its shield (`bf-artifact-raise-shield`, round 62)."
   (let ((cshape (new 'process 'collide-shape self (collide-list-enum hit-by-others))))
-    (let ((group (new 'process 'collide-shape-prim-group cshape (the-as uint 1) 0)))
-      (set! (-> cshape total-prims) (the-as uint 2))
+    (let ((group (new 'process 'collide-shape-prim-group cshape (the-as uint 2) 0)))
+      (set! (-> cshape total-prims) (the-as uint 3))
       (set! (-> group prim-core collide-as) (collide-spec civilian))
       (set! (-> group prim-core collide-with) (collide-spec))
       (set! (-> group prim-core action) (collide-action solid))
-      (set-vector! (-> group local-sphere) 0.0 BF_ARTIFACT_MIDDLE 0.0 (meters 6.0))
+      (set-vector! (-> group local-sphere) 0.0 BF_ARTIFACT_MIDDLE 0.0 BF_ARTIFACT_OUTER)
       (set! (-> cshape root-prim) group)
-      (let ((sphere (new 'process 'collide-shape-prim-sphere cshape (the-as uint 0))))
-        (set! (-> sphere prim-core collide-as) (collide-spec civilian))
-        (set! (-> sphere prim-core collide-with) (collide-spec))
-        (set! (-> sphere prim-core action) (collide-action solid))
-        (set-vector! (-> sphere local-sphere) 0.0 BF_ARTIFACT_MIDDLE 0.0 (meters 4.5))
+      (dotimes (k 2)
+        (let ((sphere (new 'process 'collide-shape-prim-sphere cshape (the-as uint 0))))
+          (set! (-> sphere prim-core collide-as) (collide-spec civilian))
+          (set! (-> sphere prim-core collide-with) (collide-spec))
+          (set! (-> sphere prim-core action) (collide-action solid))
+          (if (zero? k)
+              (set-vector! (-> sphere local-sphere) 0.0 BF_ARTIFACT_LOW_Y 0.0 BF_ARTIFACT_LOW_R)
+              (set-vector! (-> sphere local-sphere) 0.0 BF_ARTIFACT_HIGH_Y 0.0 BF_ARTIFACT_HIGH_R)
+              )
+          )
         )
       )
-    (set! (-> cshape nav-radius) (meters 5.0))
-    (set! (-> cshape backup-collide-as) (-> cshape root-prim prim-core collide-as))
+    (set! (-> cshape nav-radius) BF_ARTIFACT_NAV)
+    ;; its nav sphere (round 76): civilian for the units' masks, obstacle for the flying turrets'
+    (logior! (-> cshape nav-flags) (nav-flags has-root-sphere))
+    (set! (-> cshape backup-collide-as) (collide-spec civilian obstacle))
     (set! (-> cshape backup-collide-with) (-> cshape root-prim prim-core collide-with))
     (set! (-> self root) cshape)
     )
@@ -398,6 +664,8 @@
     )
   (initialize-skeleton self sg (the-as pair 0))
   (update-transforms (-> self root))
+  ;; the units steer round its base (round 76)
+  (bf-artifact-nav-join)
   (set! (-> self hp) BF_ARTIFACT_HP)
   (set! (-> self hit-time) 0)
   (set! (-> self last-id) (the-as uint 0))
@@ -419,9 +687,23 @@
    (`*bf-artifact*` done, cleared out of a fight), when its model is loaded with Spargus's level: at
    `*bf-artifact-near*`, its battle point moved there (the Krimzon Guard's units march to it). It
    goes with the battle."
-  (if (not (bf-active?))
-      (set! (-> *bf-artifact* done) 0)
-      )
+  ;; out of a battle: no Oracle yet, and no blast (round 73, `*bf-nuke*`)
+  (when (not (bf-active?))
+    (set! (-> *bf-artifact* done) 0)
+    (set! (-> *bf-nuke* from) 0)
+    )
+  ;; the far view of the blast kept to its end (round 74): the battle camera (battlefront-player.gc
+  ;; `bf-cam-rig-spawn`, its far view over the cloud in `bf-cam-rig-update`) goes with the class
+  ;; model, which the blast now kills (its fizz over 3.5 s in), and the Jak class has none: it stays
+  ;; while the blast runs, and goes after it when no class model holds it
+  (cond
+    ((bf-nuke-on?)
+     (bf-cam-rig-spawn)
+     )
+    ((and (handle->process (-> *bf* rig)) (not (bf-avatar-alive?)))
+     (bf-cam-rig-kill)
+     )
+    )
   (when (and (bf-fighting?) (bf-objective?) (zero? (-> *bf-artifact* done))
              (not (handle->process (-> *bf-artifact* proc)))
              (art-group-get-by-name *level* "skel-bf-artifact" (the-as (pointer level) #f))
@@ -448,5 +730,26 @@
     (deactivate (handle->process (-> *bf-artifact* proc)))
     (set! (-> *bf-artifact* proc) (the-as handle #f))
     )
+  (none)
+  )
+
+(defun bf-artifact-reset! ()
+  "A battle's start (battlefront.gc `bf-start-battle!`, Restart the battle too): the last battle's
+   Oracle gone (its place in the attack controller given back, its shield, a child, with it) and
+   `*bf-artifact*` done cleared, so `bf-artifact-update` stands a whole one again. Round 71, the
+   author's report: after Restart the battle the Oracle was gone for good, done being cleared only
+   out of a battle, which a restart never leaves. Returns nothing."
+  (let ((art (the-as bf-artifact (handle->process (-> *bf-artifact* proc)))))
+    (when art
+      (when (-> art attacker)
+        (bf-city-artifact-attacker! art (-> art attacker))
+        (set! (-> art attacker) #f)
+        )
+      (deactivate art)
+      )
+    )
+  (set! (-> *bf-artifact* proc) (the-as handle #f))
+  (set! (-> *bf-artifact* done) 0)
+  (set! (-> *bf-nuke* from) 0)
   (none)
   )

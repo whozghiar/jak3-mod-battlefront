@@ -65,14 +65,16 @@
 (defconstant BF_SHIELD_STRENGTH 1000)       ;; damage it takes before it breaks: never, it lasts its time
 (defconstant BF_LUNGE_RANGE (meters 12))    ;; spider lunge reach (7 m until round 38; the author's wish, round 39)
 (defconstant BF_SPIDER_AIR (seconds 0.3))   ;; the spider airborne this long before its jump clip (a sprint's bumps leave the ground)
-(defconstant BF_ZAP_TIME (seconds 0.6))     ;; arcs around a shocked foe (`bf-avatar-zap-update`)
+(defconstant BF_ZAP_TIME (seconds 0.8))     ;; arcs around a shocked foe (`bf-avatar-zap-update`), a guard's shaking (0.6 s until round 66)
 (defconstant BF_ZAP_FINISH (seconds 1.1))   ;; a foe the shock left at 1 point is struck again then
 (defconstant BF_CHAIN_MAX 2)                ;; spider: foes its headbutt's shock jumps to besides the one struck (round 38)
 (defconstant BF_CHAIN_RANGE (meters 10))    ;; how near the one struck they stand (the Peace Maker's blast, gun-dark-shot.gc)
 (defconstant BF_CHAIN_GAP (seconds 0.1))    ;; between two foes shocked, as the Peace Maker's chain
 (defconstant BF_NOVA_RADIUS (meters 60))    ;; spider's L1 blast: foes within this die (40 m until round 44, 15 m in round 38; the Super Nova's 300 m)
 (defconstant BF_NOVA_DOME 1.5)              ;; its dome this many times round 39's size (the radius 1.5 times round 39's)
-(defconstant BF_BLUE_ECO_FILL 0.5)          ;; a blue eco pickup fills the spider's sprint gauge this much (round 44)
+(defconstant BF_BLUE_ECO_FILL 1.0)          ;; a blue eco pickup fills the spider's sprint gauge this much: all of it (round 44; 0.5 counted twice until round 67)
+(defconstant BF_GREEN_ECO_FILL 0.25)        ;; a green eco pickup fills the Baron's gauge this much: one eco ball (round 68)
+(defconstant BF_RED_ECO_FILL 0.34)          ;; a red eco pickup fills Krew's red gauge this much: three fill it (round 68)
 (defconstant BF_NOVA_LIFE (seconds 6))      ;; its mushroom cloud grows, then fades, this long (the Super Nova's 10 s)
 (defconstant BF_NOVA_CHARGE (seconds 30))   ;; the blast is ready this long after the spider appears (round 39)
 (defconstant BF_NOVA_VIEW (seconds 5))      ;; the camera shows the blast from afar this long, the spider gone
@@ -80,13 +82,23 @@
 (defconstant BF_NOVA_CAM_PITCH (degrees -50)) ;; looking down at the cloud this steeply (-30 went into the
                                               ;; Industrial Zone's structures, seen in game)
 (defconstant BF_NOVA_CAM_TIME (seconds 0.6)) ;; it pulls back in this long
+;; the Oracle's blast (round 73, battlefront-h.gc `*bf-nuke*`): the camera this far back from its
+;; cloud, looking down this steeply, pulled back in this long, its pivot this high over the blast
+;; (round 75: 150 m, -20 degrees and 30 m until then: the scenery stopped the camera 100 m off, inside
+;; the bigger cloud, the screen all yellow; now its heading the clearest, battlefront-artifact.gc
+;; `bf-nuke-view-yaw`, and the camera nearly level, the cloud seen from its side: 260 m and -15 degrees
+;; left it small and flat, seen in game)
+(defconstant BF_NUKE_CAM_DIST (meters 180))
+(defconstant BF_NUKE_CAM_PITCH (degrees -8))
+(defconstant BF_NUKE_CAM_TIME (seconds 1.2))
+(defconstant BF_NUKE_CAM_HEIGHT (meters 45))
 (defconstant BF_CLIP_DIE 17)                ;; crimson-guard-ag die: a guard class's death (`bf-avatar-dying`)
 (defconstant BF_MELEE_RANGE (meters 5))     ;; reach of the close attacks (4 m until round 35)
 (defconstant BF_PUNCH_RANGE (meters 6.5))   ;; reach of the robotguard's punch (it stands 4.8 m tall)
 (defconstant BF_MELEE_MAX (seconds 3))      ;; a close attack's clip is held this long at most
 (defconstant BF_DIVE_SPEED (meters 22))     ;; jetpack dive kick and spider pounce speed
 (defconstant BF_DIVE_TIME (seconds 1))      ;; a dive hits within this time or misses
-(defconstant BF_TAZER_RANGE (meters 12))    ;; reach of the tazer strike
+(defconstant BF_TAZER_RANGE (meters 16))    ;; reach of the tazer strike (12 m until round 66: the author's wish, a little farther)
 (defconstant BF_TAZER_RECHARGE (seconds 20)) ;; from a tazer strike to the next one
 (defconstant BF_TAZER_FLASH (seconds 0.35)) ;; the strike's arc stays this long
 (defconstant BF_GRENADE_DELAY (seconds 1))  ;; between two grenades
@@ -101,6 +113,18 @@
 (defconstant BF_PITCH_UP (degrees 40))      ;; highest aim
 (defconstant BF_PITCH_DOWN (degrees -45))   ;; lowest aim
 (defconstant BF_TURN_MAX (degrees 50))      ;; a walking model turns this far at most from where it looks
+;; Round 68 (the author's wishes): a foot guard faces where it runs, as Jak, its body turning toward
+;; it (`bf-avatar-motion`); the stick pushed back at a run, an about-turn of BF_PIVOT_TIME; firing, its
+;; body turns to the aim at BF_FACE_RATE (`bf-avatar-place`), its shot, zap or grenade leaving once its
+;; weapon lies along the line to the aim, BF_AIM_TOLERANCE off at most (`bf-avatar-barrel-off`)
+(defconstant BF_TURN_RATE (degrees 360))    ;; a foot guard's turn toward where it runs, a second
+(defconstant BF_PIVOT_TIME (seconds 0.3))   ;; its about-turn
+(defconstant BF_PIVOT_FROM (degrees 120))   ;; a turn this wide at a run is an about-turn
+(defconstant BF_PIVOT_SPEED (meters 4))     ;; from this speed
+(defconstant BF_FACE_RATE (degrees 900))    ;; its body's turn to its heading, a second: 180 degrees in 0.2 s
+(defconstant BF_AIM_TOLERANCE (degrees 20)) ;; its weapon this far off the line to the aim at most as it fires
+(defconstant BF_FACE_WAIT (seconds 0.4))    ;; a shot waits this long at most for the body turned and the weapon aimed
+(defconstant BF_ZAP_WAIT (seconds 0.8))     ;; the tazer's zap waits this long at most from its stab's start
 (defconstant BF_DODGE_SPEED (meters 11))    ;; guard dodge (L2 + left stick) and roll (R2), as the stock
 (defconstant BF_DODGE_HOP (meters 0.8))     ;; guards' roll (guard-states.gc roll-right: 10 m/s across) in a jump this high
 (defconstant BF_DODGE_TIME (seconds 0.8))   ;; a dodge or a roll lasts until it lands, this long at most
@@ -191,14 +215,16 @@
     (new 'static 'bf-class-art :skel "skel-roboguard-city" :level 'ctypesc
          :idle 3 :walk 10 :run 11 :jump 3 :shoot 5 :special 13 :melee 20 :gun0 11 :gun1 15
          :ammo BF_AMMO_NONE :speed 2.1 :height 4.8 :fire-delay (seconds 0.9))
-    ;; spider: spydroid-ag idle 3, walk 4, run 5, attack-jump 6 (its bite)
+    ;; spider: spydroid-ag idle 3, walk 4, run 5, attack-jump 6 (its bite), jump-wind-up 8 (its jump
+    ;; since round 75, held crouched in the air: attack-jump read as a headbutt on every jump)
     (new 'static 'bf-class-art :skel "skel-spydroid" :level 'ctypesc
-         :idle 3 :walk 4 :run 5 :jump 6 :shoot 6 :special 6 :melee 6 :gun0 -1 :gun1 -1
+         :idle 3 :walk 4 :run 5 :jump 8 :shoot 6 :special 6 :melee 6 :gun0 -1 :gun1 -1
          :ammo BF_AMMO_NONE :speed 3.6 :height 2.0 :fire-delay (seconds 0.8))
-    ;; Baron Praxis (round 44): bf-baron (battlefront-baron.gc BF_BARON_CLIP_*); his own moves, not Jak's
+    ;; Baron Praxis (round 44): bf-baron (battlefront-baron.gc BF_BARON_CLIP_*); his own moves, not Jak's.
+    ;; 3.6 m in his rip, drawn 1.2 times (`bf-class-scale`, round 72)
     (new 'static 'bf-class-art :skel "skel-bf-baron" :level 'ctypesc
          :idle 2 :walk 4 :run 3 :jump 5 :shoot 9 :special -1 :melee 6 :gun0 -1 :gun1 -1
-         :ammo BF_AMMO_NONE :speed 1.0 :height 3.6 :fire-delay (seconds 0.9))
+         :ammo BF_AMMO_NONE :speed 1.0 :height 4.3 :fire-delay (seconds 0.9))
     ;; Ashelin (round 53): bf-ashelin (battlefront-h.gc BF_ASHELIN_CLIP_*); her own moves, not Jak's.
     ;; Her pistols: the right one in her right hand (Rhand, node 12: mod_models.py's "rebind" binds it
     ;; there, round 56), the left one in her left hand (Lhand, node 9: the mirrored copy)
@@ -210,6 +236,28 @@
     (new 'static 'bf-class-art :skel "skel-bf-krew" :level #f
          :idle 2 :walk 5 :run 5 :jump 2 :shoot 15 :special -1 :melee -1 :gun0 33 :gun1 33
          :ammo BF_AMMO_NONE :speed 1.0 :height 4.2 :fire-delay (seconds 0.3))
+    ;; Sig (round 70): bf-sig (battlefront-sig.gc BF_SIG_CLIP_*), his own moves; his model is in the
+    ;; war zone's level (`bf-class-level`); his gun's muzzle, node 24. 3.6 m in his rip, drawn 1.3 times
+    ;; (`bf-class-scale`, round 72); his shots spend Jak's red ammo since round 72
+    (new 'static 'bf-class-art :skel "skel-bf-sig" :level #f
+         :idle 2 :walk 3 :run 4 :jump 5 :shoot 8 :special -1 :melee 12 :gun0 24 :gun1 24
+         :ammo BF_AMMO_RED :speed 1.0 :height 4.7 :fire-delay (seconds 0.55))
+    )
+  )
+
+;; The class models drawn larger than their rips (round 72, the author's wish: Sig colossal, Baron
+;; Praxis taller than a guard; the class art's heights above, 3.6 m each against a guard's 3.8 m,
+;; are theirs once scaled): their root's scale (`bf-class-scale`); the camera follows the height.
+(defconstant BF_SIG_SCALE 1.3)
+(defconstant BF_BARON_SCALE 1.2)
+
+(defun bf-class-scale ((class int))
+  "The size CLASS's model is drawn at, times its rip's: BF_SIG_SCALE for Sig, BF_BARON_SCALE for Baron
+   Praxis (the player's and the champion), 1 for the others."
+  (case class
+    ((BF_CLASS_SIG) BF_SIG_SCALE)
+    ((BF_CLASS_BARON) BF_BARON_SCALE)
+    (else 1.0)
     )
   )
 
@@ -246,6 +294,51 @@
 (defconstant BF_STOP_BLEND (seconds 0.3))
 (defconstant BF_STOP_TIME (seconds 0.45))
 (defconstant BF_STOP_LEAN (degrees 14))
+;; The foot guard's smoother moves (round 66, the author's wish: its shots standing, walking and
+;; running, its jumps, its turns and its hits; from the guard's own clips, none new):
+;; - its idle, walk and run blend into each other over BF_LOCO_BLEND (0.1 s before), the walk and the
+;;   run from the same point of their step (both clips 17 frames long); a turn round from walking
+;;   ahead to walking back (the same clip reversed) blends in as a new clip;
+;; - its shots hold its aim (gun-attack's first frame, the rifle at the shoulder), each shot a short
+;;   recoil: the clip a BF_SHOT_KICK of a frame on toward its raised rifle, back to the aim at
+;;   BF_SHOT_SETTLE. Gun-attack is the stock guard's shot of one round in 0.67 s: its rifle swings up
+;;   1.1 m between its first two frames (15 a second) and comes down over the rest. Started over at
+;;   each of the rifle's four shots a second, the rifle jumped up and down (a 1.4 m jolt between two
+;;   frames measured standing, 0.8 m running); played whole between two shots, it still swung 1.1 m
+;;   four times a second. The rifle stays up BF_AIM_HOLD after the last shot, then lowers over
+;;   BF_AIM_DROP (standing, its idle blends in; on the move, the upper body's clip fades out); it
+;;   comes up from the idle over BF_AIM_RAISE, and since round 67 the first shot waits for it
+;;   (`shot-at`: it left as R1 went down, the rifle still across the chest, its round at a right angle
+;;   to the barrel); on the move its aim is held between two shots (`bf-avatar-top-ease`) and its
+;;   upper body turned so the barrel lies on the shot's line (`bf-avatar-barrel-yaw`);
+;; - a jump holds its leap's pose (jump-high's frame BF_JUMP_AIR rising, BF_JUMP_FALL falling) rather
+;;   than looping its whole clip, landing pose and all, in the air, and lands, walking or standing,
+;;   with the stock guard's landing (its notice clip from frame 9, as from the sky) for
+;;   BF_JUMP_LAND_TIME;
+;; - its kneel goes down and up with the stock guard's own clips (attack-shoot-knee-start, -end);
+;; - a hit taken jolts its upper body (the stock guard's yellow-hit0 from ahead, yellow-hit1 from
+;;   behind) over its legs' clip.
+(defconstant BF_LOCO_BLEND (seconds 0.2))
+(defconstant BF_SHOT_KICK 0.25)       ;; gun-attack's frames toward the raised rifle a shot kicks it (about 0.3 m)
+(defconstant BF_SHOT_SETTLE 0.17)     ;; back to the aim at this rate (its 15 frames a second): 0.1 s
+(defconstant BF_AIM_RAISE (seconds 0.15))
+(defconstant BF_AIM_HOLD (seconds 0.45))
+(defconstant BF_AIM_DROP (seconds 0.25))
+(defconstant BF_JUMP_AIR 2.0)
+(defconstant BF_JUMP_FALL 3.0)
+(defconstant BF_AIR_LAND (seconds 0.25))     ;; in the air this long for a landing
+(defconstant BF_JUMP_LAND_TIME (seconds 0.35))
+(defconstant BF_CLIP_KNEEL_IN 27)            ;; attack-shoot-knee-start
+(defconstant BF_CLIP_KNEEL_OUT 30)           ;; attack-shoot-knee-end
+(defconstant BF_KNEEL_RATE 1.3)
+(defconstant BF_KNEEL_IN_TIME (seconds 0.35)) ;; its clip at BF_KNEEL_RATE (0.47 s at 1)
+(defconstant BF_KNEEL_OUT_TIME (seconds 0.45)) ;; (0.6 s at 1)
+(defconstant BF_CLIP_HIT_FRONT 13)           ;; yellow-hit0
+(defconstant BF_CLIP_HIT_BACK 15)            ;; yellow-hit1
+(defconstant BF_HIT_RATE 1.2)
+(defconstant BF_HIT_TIME (seconds 0.4))      ;; its jolt (0.47 s at 1)
+(defconstant BF_ASH_HIT_BLEND (seconds 0.3)) ;; Ashelin's hit blends this long into her next clip (`bf-guard-blend`, round 70)
+(defconstant BF_HIT_GAP (seconds 0.5))       ;; one jolt this often at most
 ;; Pad 0's left stick push, 0 to 1, read by battlefront.gc `bf-pad-lock!` before any lock takes it
 ;; from Jak: a guard's shot on the move goes on its upper body (round 64, `bf-avatar-fire`)
 (define *bf-stick-push* 0.0)
@@ -259,6 +352,10 @@
 ;; 28): the bits of the guards' weapon clips (`bf-avatar-top-play`), as Jak's gun clips take his
 ;; arms (process-drawable.gc top-anim).
 (defconstant BF_GUARD_UPPER #x1ffee03fff8)
+
+;; Joints of the robotguard above its hips (roboguard-city-lod0: chest 4 to console 16, a joint's bit
+;; its node index minus 1): its punch on the move (round 75, `bf-avatar-top-strike`).
+(defconstant BF_ROBOT_UPPER #xfff8)
 
 ;; Node of the guard's weapon, the "gun" joint (joint-nodes.gc crimson-guard-lod0-jg; the red guard
 ;; models share the skeleton), and its scale while the tazer is in hand: the tube the tazer and the
@@ -344,17 +441,49 @@
    (lean        float)          ;; Baron: his lean into a turn, as Jak's (an angle)
    (walk-blend  float)          ;; Baron: 0 to 1 as his walk clip plays, which turns his model (BF_BARON_WALK_YAW)
    (turn-until  time-frame)     ;; Baron: his 180 degree turn plays until then
-   (turn-yaw    float)          ;; Baron: the way he faces once it ends
+   (turn-yaw    float)          ;; Baron: the way he faces once it ends; Sig: the heading his Circle spin started from (round 71)
    (jumps       int32)          ;; Ashelin: her jumps since she left the ground, 2 at most (round 53)
    (reload-until time-frame)    ;; Ashelin: her reload, on her arms, plays until then (round 57)
    (reload-step int32)          ;; Ashelin: 1 while it plays, 2 once her magazine is full again, 0 none
    (lob-at      time-frame)     ;; Ashelin: her grenade thrown on the run leaves her hand then, 0 none (round 58)
-   (land-until  time-frame)     ;; Ashelin: her landing's clip plays until then while she stands (round 58)
+   (land-until  time-frame)     ;; Ashelin, a foot guard (round 66): the landing's clip plays until then (round 58)
    (land-clip   int32)          ;; Ashelin: that clip, out of a jump or out of her far flip
-   (aloft?      symbol)         ;; Ashelin: in the air long enough for a landing
-   (hurt-until  time-frame)     ;; Ashelin and the Baron: hit, their hit clip plays and no attack hurts until then (round 60)
+   (aloft?      symbol)         ;; Ashelin, a foot guard: in the air long enough for a landing
+   (hurt-until  time-frame)     ;; Ashelin and the Baron: hit, their hit clip plays and no attack hurts until then (round 60); a foot guard: its jolt (round 66)
    (hurt-time   time-frame)     ;; when that hit reaction began
    (hurt-new?   symbol)         ;; a hit reaction to start (`bf-avatar-hurt!`, read by their update)
+   (aim-until   time-frame)     ;; foot guard: its rifle held up until then, after its last shot (round 66)
+   (crouch-time time-frame)     ;; foot guard: when it knelt (its kneel's clip down)
+   (kneel-until time-frame)     ;; foot guard: its kneel's clip up plays until then
+   (was-crouch? symbol)         ;; foot guard: it knelt the frame before
+   (was-back?   symbol)         ;; foot guard: it walked backward the frame before (a turn round blends)
+   (flinch      int32)          ;; foot guard: a hit to react to, 1 from ahead, 2 from behind, 0 none (`bf-guard-flinch-note!`)
+   (shot-at     time-frame)     ;; foot guard: its rifle raised, R1's shot leaves then, 0 none (round 67, `bf-avatar-fire`)
+   (red-eco     float)          ;; Krew: his missiles' gauge, 0 to 1 (round 68, battlefront-krew.gc): red eco until round 72, dark eco since round 73
+   (krew-high   float)          ;; Krew: how high over the ground he floats, X up, Circle down (round 68)
+   (face-yaw    float)          ;; foot guard: its body's heading, turned toward the wanted one (round 68, `bf-avatar-place`)
+   (face-time   time-frame)     ;; foot guard: when it was last turned
+   (face-set?   symbol)         ;; foot guard: face-yaw holds a heading (#f: the next place takes the wanted one at once)
+   (pivot-until time-frame)     ;; foot guard: its about-turn runs until then (round 68, `bf-avatar-motion`)
+   (zap-at      time-frame)     ;; foot guard: its tazer's stab began then, the zap waiting for the baton out and aimed, 0 none (round 68)
+   (combo       int32)          ;; the Baron: the stroke of his sword combo playing, 0 to 3 (round 68, battlefront-baron.gc `bf-baron-cut!`)
+   (combo-next? symbol)         ;; the Baron: Square pressed during it, the next stroke follows
+   (stop-until  time-frame)     ;; Ashelin: her run's stop plays until then (round 68, battlefront-ashelin.gc)
+   (charging?   symbol)         ;; Sig: R2 held, his blast charging (round 70, battlefront-sig.gc; its share in `fuel`)
+   (charge-time time-frame)     ;; Sig: when his charge began
+   (loop-id     sound-id)       ;; a class's own loop, 0 none (round 73): Sig's charge, the spider's blue eco crackle
+   (melee-top?  symbol)         ;; round 75: the close attack running plays on the upper body, the legs moving on (`bf-avatar-melee`)
+   (top-hit-at  time-frame)     ;; round 75: Ashelin's punch on the run lands then, 0 none (battlefront-ashelin.gc)
+   (lob-time    time-frame)     ;; Sig: L2 went down then, his volley's range charging while it is held, 0 none (round 77)
+   (knock-new?  symbol)         ;; a knockdown to start (`bf-avatar-hurt!`: an enemy blast, a shotgun blast; round 77)
+   (knock-yaw   float)          ;; its way: from the blast to the character, where it throws him
+   (down-step   int32)          ;; the knockdown running: 0 none, 1 thrown, 2 down, 3 getting up (`bf-knock-step`)
+   (fx          handle)         ;; Sig: the red gun 2's charge at his muzzle while L2 is held (round 78, battlefront-sig.gc `bf-sig-hold-look`), #f none
+   (guard-fuel  float)          ;; the Baron: his guard's time left, 0 to 1 of BF_BARON_GUARD_TIME (round 78, battlefront-baron.gc `bf-baron-guard`)
+   (guard-push  float)          ;; the Baron: the speed a blow or a blast on his guard pushes him back at (`bf-baron-guard-hit!`), along `knock-yaw`
+   (guard-time  time-frame)     ;; when it did, on his clock
+   (arm-jm      joint-mod)      ;; Ashelin: scales her right arm (Rshoulder) as her punch lands (round 78, battlefront-ashelin.gc `bf-ashelin-stretch`), #f for the other classes
+   (leg-jm      joint-mod)      ;; Ashelin: scales her right leg (Rthigh) as her kicks land, #f for the other classes
    )
   (:state-methods
     idle
@@ -372,10 +501,18 @@
 (define-extern bf-ashelin-update (function none :behavior bf-avatar))
 (define-extern bf-ashelin-pick-anim (function int :behavior bf-avatar))
 (define-extern bf-ashelin-play (function none :behavior bf-avatar))
+(define-extern bf-ashelin-limbs-init (function none :behavior bf-avatar))
+;; a guard's rifle butt landing (battlefront-baron.gc, beside Jak's hitboxes, round 78)
+(define-extern bf-avatar-butt (function none :behavior bf-avatar))
 
 (define-extern bf-krew-update (function none :behavior bf-avatar))
+;; Sig's (battlefront-sig.gc, round 70)
+(define-extern bf-sig-update (function none :behavior bf-avatar))
+(define-extern bf-sig-pick-anim (function int :behavior bf-avatar))
+(define-extern bf-sig-play (function none :behavior bf-avatar))
 (define-extern bf-krew-pick-anim (function int :behavior bf-avatar))
 (define-extern bf-krew-play (function none :behavior bf-avatar))
+(define-extern bf-krew-float? (function int symbol))
 
 (defun bf-class-art-of ((class int))
   "Drawing and weapon data of CLASS."
@@ -400,9 +537,9 @@
   )
 
 (defun bf-class-level ((class int))
-  "The level holding CLASS's model: its art's, Krew's the war zone's own level, which carries his
-   model (round 64: the ports' custom_models, `bf-city-level`)."
-  (if (= class BF_CLASS_KREW)
+  "The level holding CLASS's model: its art's, Krew's and Sig's the war zone's own level, which carries
+   their models (round 64: the ports' custom_models, `bf-city-level`)."
+  (if (or (= class BF_CLASS_KREW) (= class BF_CLASS_SIG))
       (bf-city-level)
       (-> (bf-class-art-of class) level)
       )
@@ -633,13 +770,92 @@
   (none)
   )
 
+(defconstant BF_SHOCK_SPARK (seconds 0.03)) ;; one arc this often around a shocked foe, as around Jak
+
+(defun bf-shock-look ((foe process-drawable))
+  "FOE shocked (the tazer, the spider's headbutt) looks as Jak does electrocuted (round 67, the
+   author's wish; target-death.gc target-hit-push, its shock modes): for BF_ZAP_TIME, every
+   BF_SHOCK_SPARK, an arc from one of its joints to the ground or a wall within 10 m (lightning spec
+   1, lightning-shock, with its sparks, part 160, and its crackle) and its colours flickering pale
+   blue (Jak's 'shock colour effect, powerups.gc), then its colours back. A process under FOE: it
+   ends with it."
+  (process-spawn-function
+    process
+    (lambda :behavior process
+      ()
+      ;; more stack than a spawned function's 256 bytes kept at each suspend (as `bf-chain-shock`)
+      (stack-size-set! (-> self main-thread) 512)
+      (let ((t0 (current-time))
+            (last (the-as time-frame 0))
+            )
+        (while (not (time-elapsed? t0 BF_ZAP_TIME))
+          (let ((foe (as-type (ppointer->process (-> self parent)) process-drawable)))
+            (when (and foe (time-elapsed? last BF_SHOCK_SPARK))
+              (set-time! last)
+              (process-drawable-shock-effect
+                foe
+                (-> *lightning-spec-id-table* 1)
+                lightning-probe-callback
+                (-> *part-id-table* 160)
+                0
+                0
+                (meters 10)
+                )
+              (let ((f (rand-vu-float-range 0.5 2.0)))
+                (set-vector! (-> foe draw color-mult) f f (+ 0.5 f) 1.0)
+                )
+              )
+            )
+          (suspend)
+          )
+        )
+      (let ((foe (as-type (ppointer->process (-> self parent)) process-drawable)))
+        (if foe
+            (set-vector! (-> foe draw color-mult) 1.0 1.0 1.0 1.0)
+            )
+        )
+      )
+    :to foe
+    )
+  (none)
+  )
+
+(defun bf-shock-dies-alone? ((foe process))
+  "#t for a unit a shock dooms that dies of it by itself (round 66): knocked, kept at 1 point by the
+   blue gun's rule (`fated-time`, enemy.gc apply-incoming-hitpoint-mods), its knocked state ends it
+   (enemy-states.gc): a guard electrocuted (battlefront-city.gc `bf-shocked?`), a spider robot
+   tumbling (spydroid.gc knocked). A finishing strike would knock it again from the start: the guard
+   flew off before falling."
+  (and (type? foe enemy)
+       (nonzero? (-> (the-as enemy foe) fated-time))
+       (-> foe next-state)
+       (= (-> foe next-state name) 'knocked)
+       )
+  )
+
 (defbehavior bf-avatar-zap bf-avatar ((foe process))
-  "Shock FOE (a tazer strike, the spider's headbutt): BF_DMG_TAZER as the blue gun's shot hits
-   (penetrate jak-blue-shot), so the unit plays its electrocuted knock (enemy.gc knocked-type
-   blue-shot: a guard's blue-hit clips), with arcs around it for BF_ZAP_TIME (`bf-avatar-zap-update`).
-   The game keeps a unit the blue gun would kill at 1 point for a second (enemy.gc
-   apply-incoming-hitpoint-mods): it is struck again at BF_ZAP_FINISH."
-  (bf-send-attack-pen foe BF_DMG_TAZER (penetrate generic-attack lunge jak-blue-shot))
+  "Shock FOE (a tazer strike, the spider's headbutt), arcs around it for BF_ZAP_TIME
+   (`bf-avatar-zap-update`). A unit takes BF_DMG_TAZER as the blue gun's shot hits (penetrate
+   jak-blue-shot), which the game keeps at 1 point for a second (enemy.gc
+   apply-incoming-hitpoint-mods): a guard is electrocuted where it stands, then falls
+   (battlefront-city.gc `bf-shocked?`, round 66); a spider robot tumbles, then blows up (spydroid.gc
+   knocked). A robotguard (round 66, the author's wish: its hit clip) takes a plain strike that leaves
+   it a twentieth of its points (`*bf-tazer-stun*`), so it staggers (its knocked clip), and the
+   finishing strike, the blue gun's, at BF_ZAP_FINISH blows it up; a unit that dies of the shock alone
+   gets none (`bf-shock-dies-alone?`)."
+  (let ((robot? (= (-> foe type symbol) 'roboguard-city)))
+    (set! *bf-tazer-stun* robot?)
+    (bf-send-attack-pen foe BF_DMG_TAZER (if robot?
+                                             (penetrate generic-attack lunge)
+                                             (penetrate generic-attack lunge jak-blue-shot)
+                                             )
+                        )
+    (set! *bf-tazer-stun* #f)
+    )
+  ;; electrocuted as Jak is (round 67)
+  (if (type? foe process-drawable)
+      (bf-shock-look (the-as process-drawable foe))
+      )
   (set! (-> self zap-foe) (process->handle foe))
   (set-time! (-> self zap-time))
   (set! (-> self zap-done?) #f)
@@ -685,7 +901,11 @@
       (when (and (not (-> self zap-done?)) (time-elapsed? (-> self zap-time) BF_ZAP_FINISH))
         (set! (-> self zap-done?) #t)
         (set! (-> self zap-time) 0)
-        (if (and foe (type? foe process-focusable) (not (focus-test? (the-as process-focusable foe) dead inactive)))
+        (if (and foe
+                 (type? foe process-focusable)
+                 (not (focus-test? (the-as process-focusable foe) dead inactive))
+                 (not (bf-shock-dies-alone? foe))
+                 )
             (bf-send-attack-pen foe BF_DMG_TAZER (penetrate generic-attack lunge jak-blue-shot))
             )
         )
@@ -792,12 +1012,47 @@
   )
 
 (defun bf-refill-mags ()
-  "A full rifle magazine (a deployment, a respawn), and Ashelin's (round 54, battlefront-ashelin.gc
-   BF_ASH_MAG: 10). The grenade launcher has no magazine: it throws Jak's red ammo, the grenades
-   carried."
+  "A full rifle magazine (a deployment, a respawn), Ashelin's (round 54, battlefront-ashelin.gc
+   BF_ASH_MAG: 10) and Sig's (round 73, battlefront-sig.gc BF_SIG_MAG: 10). The grenade launcher has
+   no magazine: it throws Jak's red ammo, the grenades carried."
   (set! (-> *bf* mag BF_WEAPON_RIFLE) BF_MAG_RIFLE)
   (set! (-> *bf* mag BF_WEAPON_PISTOL) 10)
+  (set! (-> *bf* mag BF_WEAPON_SIG) 10)
   (none)
+  )
+
+;; a guard's grenade out of its hand (below; round 68: thrown from the upper body's clip too)
+(define-extern bf-avatar-throw! (function none :behavior bf-avatar))
+
+(defbehavior bf-avatar-barrel-off bf-avatar ()
+  "A foot guard's weapon against its aim (round 68): the angle between its barrel (its weapon joint to
+   its muzzle, nodes 13 and 14, on the last frame's bones) and the line from its muzzle to the aim, in
+   rotation units (0 aimed, 32768 pointing away)."
+  (let ((g (vector<-cspace! (new 'stack-no-clear 'vector) (-> self node-list data BF_GUARD_GUN_NODE)))
+        (m (vector<-cspace! (new 'stack-no-clear 'vector) (-> self node-list data (+ BF_GUARD_GUN_NODE 1))))
+        (l (new 'stack-no-clear 'vector))
+        )
+    (vector-! g m g)
+    (vector-! l (-> self aim) m)
+    (if (or (< (vector-length g) 1.0) (< (vector-length l) 1.0))
+        0.0
+        (acos (fmax -1.0 (fmin 1.0 (/ (vector-dot g l) (* (vector-length g) (vector-length l))))))
+        )
+    )
+  )
+
+(defbehavior bf-avatar-barrel-heading-off bf-avatar ()
+  "A foot guard's weapon against its aim, across alone (round 68): the heading between its barrel
+   (nodes 13 and 14, the last frame's bones) and the line from its muzzle to the aim, in rotation
+   units. A grenade falls in an arc: its launcher's pitch does not matter."
+  (let ((g (vector<-cspace! (new 'stack-no-clear 'vector) (-> self node-list data BF_GUARD_GUN_NODE)))
+        (m (vector<-cspace! (new 'stack-no-clear 'vector) (-> self node-list data (+ BF_GUARD_GUN_NODE 1))))
+        (l (new 'stack-no-clear 'vector))
+        )
+    (vector-! g m g)
+    (vector-! l (-> self aim) m)
+    (fabs (deg- (vector-y-angle g) (vector-y-angle l)))
+    )
   )
 
 (defbehavior bf-avatar-top-play bf-avatar ((clip int) (from float) (to float) (speed float) (put-away? symbol))
@@ -818,14 +1073,48 @@
                      )
                  )
              )
-        ;; push-anim-to-targ does nothing while the upper body is off; it eases in from just on
-        ;; (`bf-avatar-top-ease`, round 64: at once, the arms jumped into the clip)
+        ;; push-anim-to-targ does nothing while the upper body is off; a guard's eases in from just on
+        ;; (`bf-avatar-top-ease`, round 64: at once, the arms jumped into the clip). Ashelin's is on at
+        ;; once: she runs no `bf-avatar-top-ease`, and from 0.05 her shots and reloads stayed unseen
+        ;; on her arms (the author's report, round 68)
+        (cond
+          ((not (bf-guard-class? (-> self class)))
+           (set! (-> top interp) 1.0)
+           )
+          ((< (-> top interp) 0.05)
+           (set! (-> top interp) 0.05)
+           )
+          )
+        (set! (-> self top-ease) 1.0)
+        (push-anim-to-targ top anim (* f0 step) 3 6 speed (* (- last f1) step) #f)
+        (set! (-> top frame-post-put-away) (the-as basic put-away?))
+        )
+      )
+    )
+  (none)
+  )
+
+(defbehavior bf-avatar-top-kick bf-avatar ((clip int) (kick float))
+  "Guard classes, a shot on the move (round 66): CLIP (gun-attack) on the upper body (BF_GUARD_UPPER,
+   `top-anim`) from KICK of a frame on toward its raised rifle (BF_SHOT_KICK for a shot, 0 for the
+   rifle raised before the first one, round 67) back to its first frame, the aim, at BF_SHOT_SETTLE,
+   held there (not put away: `bf-avatar-top-ease` lowers it BF_AIM_HOLD after the last shot). The
+   push blends in over a few frames (stock top-anim), as a recoil."
+  (let ((top (-> self skel top-anim))
+        (anim (the-as art-joint-anim (-> self draw art-group data clip)))
+        )
+    (when top
+      (let ((step (-> anim artist-step))
+            (last (the float (+ (-> anim frames num-frames) -1)))
+            )
         (if (< (-> top interp) 0.05)
             (set! (-> top interp) 0.05)
             )
         (set! (-> self top-ease) 1.0)
-        (push-anim-to-targ top anim (* f0 step) 3 6 speed (* (- last f1) step) #f)
-        (set! (-> top frame-post-put-away) (the-as basic put-away?))
+        ;; from frame KICK, its end set to frame 0 (`frame-post-end` the whole clip): the stock
+        ;; control seeks there from where it starts, down
+        (push-anim-to-targ top anim (* kick step) 3 6 BF_SHOT_SETTLE (* last step) #f)
+        (set! (-> top frame-post-put-away) (the-as basic #f))
         )
       )
     )
@@ -841,16 +1130,48 @@
     (when (and top (< 0.0 (-> top interp)) (< (-> top interp) (-> self top-ease)))
       (seek! (-> top interp) (-> self top-ease) BF_TOP_BLEND)
       )
+    ;; round 67: a foot guard's rifle on the move held at its aim between two shots. Once a shot's
+    ;; recoil is back at gun-attack's first frame the stock control falls back to its base clip, the
+    ;; idle, the rifle down across the chest (process-drawable.gc top-anim update): four times a
+    ;; second it went down and came back up, a shot leaving it half down. Held: that first frame
+    ;; pushed again at speed 0, its end never reached, until its aim's time is up or a reload waits
+    ;; (`bf-avatar-top-update` waits for no clip)
+    (when (and top (< 0.0 (-> top interp)) (zero? (-> self top-step)) (bf-guard-class? (-> self class)))
+      (let ((aim (the-as art-joint-anim (-> self draw art-group data (the-as int (-> (bf-class-art-of (-> self class)) shoot))))))
+        (cond
+          ((and (< (current-time) (-> self aim-until)) (not (-> self reload?)))
+           (if (not (-> top frame-targ))
+               (push-anim-to-targ top aim 0.0 3 6 0.0 0.0 #f)
+               )
+           )
+          ((= (-> top frame-targ) aim)
+           (set! (-> top frame-targ) #f)
+           )
+          )
+        )
+      )
     (if (and top (not (-> top frame-targ)) (zero? (-> self top-step)))
         (set! (-> self top-ease) 0.0)
         )
+    ;; round 66: the rifle a shot on the move left up (`bf-avatar-fire`) lowers over BF_AIM_DROP once
+    ;; BF_AIM_HOLD after the last shot has gone by, no reload nor hit playing on the upper body
+    (when (and top
+               (< 0.0 (-> top interp))
+               (zero? (-> self top-step))
+               (>= (current-time) (-> self aim-until))
+               (>= (current-time) (-> self hurt-until))
+               )
+      (set! (-> self top-ease) 0.0)
+      (seek! (-> top interp) 0.0 (/ (seconds-per-frame) (/ (the float BF_AIM_DROP) 300.0)))
+      )
     )
   (none)
   )
 
 (defbehavior bf-avatar-top-stop bf-avatar ()
-  "Guard classes: the upper body back into the legs' clip, any throw or reload dropped (a weapon
-   change, a close attack). An empty magazine reloads again at the next R1."
+  "Guard classes: the upper body back into the legs' clip, any throw, reload or shot waiting for the
+   raised rifle dropped (a weapon change, a close attack). An empty magazine reloads again at the next
+   R1."
   (let ((top (-> self skel top-anim)))
     (if top
         (set! (-> top interp) 0.0)
@@ -858,6 +1179,7 @@
     )
   (set! (-> self top-step) 0)
   (set! (-> self reload?) #f)
+  (set! (-> self shot-at) 0)
   (none)
   )
 
@@ -869,8 +1191,34 @@
    (by the shot that empties the magazine, or by Triangle, `bf-avatar-reload-key`) and the reserve
    has a round."
   (let ((top (-> self skel top-anim)))
+    ;; round 68: a grenade on the move held at its aim (top-step 6) until the launcher lies along the
+    ;; line to the aim (`bf-avatar-barrel-off`), BF_FACE_WAIT at most: out, then its follow-through
+    ;; (artist frames 22 to 37) put away (top-step 5)
+    (when (and top
+               (= (-> self top-step) 6)
+               (or (< (bf-avatar-barrel-heading-off) BF_AIM_TOLERANCE)
+                   (time-elapsed? (-> self grenade-time) (+ BF_FACE_WAIT (seconds 0.3)))
+                   (>= (current-time) (-> self throw-until))
+                   )
+               )
+      (bf-avatar-throw!)
+      (set! (-> self top-step) 5)
+      (set! (-> self aim-until) (+ (current-time) (seconds 0.3)))
+      (bf-avatar-top-play BF_CLIP_GRENADE 22.0 37.0 1.0 #t)
+      )
     (when (and top (not (-> top frame-targ)))
       (case (-> self top-step)
+        ((4)
+         ;; its aim played: held at its last frame, speed 0 (the stock control falls back to its base
+         ;; clip once a clip ends, round 67)
+         (set! (-> self top-step) 6)
+         (let ((anim (the-as art-joint-anim (-> self draw art-group data BF_CLIP_GRENADE))))
+           (push-anim-to-targ top anim (/ (- 12.0 (-> anim artist-base)) 1.0) 3 6 0.0 0.0 #f)
+           )
+         )
+        ((5)
+         (set! (-> self top-step) 0)
+         )
         ((2)
          (set! (-> self top-step) 3)
          (bf-avatar-top-play BF_CLIP_COCK 0.0 -1.0 0.5 #t)
@@ -928,8 +1276,12 @@
   )
 
 (defbehavior bf-avatar-tazer bf-avatar ((strike? symbol))
-  "Guard tazer. STRIKE? (R1 pressed) with the tazer recharged: one strike, BF_DMG_TAZER (a whole
-   health) to the foe it locked within BF_TAZER_RANGE (`bf-avatar-update-aim`), if any, then
+  "Guard tazer. STRIKE? (R1 pressed) with the tazer recharged: the stock guard's stab on the whole
+   body (guard-tazer.gc: the thrust, the zap held out BF_STAB_ZAP, the arm back), its body turned to
+   the foe it locked (`bf-avatar-place`); since round 68 (the author's wish: the zap left before the
+   baton pointed at its foe) the zap waits for the thrust's end and the baton aimed
+   (`bf-avatar-barrel-off`, BF_AIM_TOLERANCE, BF_ZAP_WAIT at most): one strike, BF_DMG_TAZER (a whole
+   health) to the foe locked within BF_TAZER_RANGE (`bf-avatar-update-aim`), if any, then
    BF_TAZER_RECHARGE before the next (`*bf*` tazer-time: a class change or a respawn does not
    reload it), and no reload clip. Each frame for BF_TAZER_FLASH after a strike: an electric arc
    from the gun to the foe, or to the crosshair BF_TAZER_RANGE away at most, the guards' own
@@ -938,7 +1290,26 @@
         (from (bf-joint-pos self (-> (bf-class-art-of (-> self class)) gun0) (new 'stack-no-clear 'vector)))
         (on? #f)
         )
-    (when (and strike? (bf-tazer-ready?))
+    ;; R1: the stab first. Played on the upper body alone over the walking legs, the thrust hid
+    ;; behind the guard's back from the camera, and no stab was seen (the author's play, twice); the
+    ;; zap clip alone is a short loop
+    (when (and strike? (bf-tazer-ready?) (zero? (-> self zap-at)))
+      (set-time! (-> self zap-at))
+      (bf-avatar-top-stop)
+      (set! (-> self stab-until) (+ (current-time) BF_MELEE_MAX))
+      (set! (-> self stab-clip) BF_CLIP_STAB_IN)
+      )
+    ;; the stab broken off (a roll, a jump, a hit): no zap
+    (if (and (nonzero? (-> self zap-at)) (>= (current-time) (-> self stab-until)))
+        (set! (-> self zap-at) 0)
+        )
+    ;; the zap, the thrust over and the baton along the line to the foe
+    (when (and (nonzero? (-> self zap-at))
+               (or (and (= (-> self stab-clip) BF_CLIP_TAZER) (< (bf-avatar-barrel-off) BF_AIM_TOLERANCE))
+                   (time-elapsed? (-> self zap-at) BF_ZAP_WAIT)
+                   )
+               )
+      (set! (-> self zap-at) 0)
       (set-time! (-> *bf* tazer-time))
       (set-time! (-> self fire-time))
       (let ((foe (handle->process (-> self aim-foe))))
@@ -959,13 +1330,6 @@
            (set! (-> self tazing?) #t)
            (change-mode bolt (lightning-mode lm1))
            (sound-play "guard-zap")
-           ;; the stock guard's stab on the whole body (guard-tazer.gc): the thrust, the zap held
-           ;; out BF_STAB_ZAP, the arm back (`bf-avatar-pick-anim`). Played on the upper body alone
-           ;; over the walking legs, the thrust hid behind the guard's back from the camera, and no
-           ;; stab was seen (the author's play, twice); the zap clip alone is a short loop
-           (bf-avatar-top-stop)
-           (set! (-> self stab-until) (+ (current-time) BF_MELEE_MAX))
-           (set! (-> self stab-clip) BF_CLIP_STAB_IN)
            )
          (set! (-> bolt spec) (-> *lightning-spec-id-table* 20))
          (set! (-> bolt state points-to-draw) 9)
@@ -1018,6 +1382,11 @@
 ;; ---------------------------------------------------------------------------------------------
 
 (defconstant BF_ROCKETS 10)                  ;; rockets a jetpack guard, grenades a robotguard (round 38), carries each life
+(defconstant BF_KREW_ROCKETS 5)              ;; Krew's rockets from the sky (L1, round 69, the author's wish), each life and at most
+(defconstant BF_SIG_GRENADES 18)              ;; Sig's grenades each life and at most (round 72, the author's wish), 3 a volley
+(defconstant BF_SIG_GRENADE_PICKUP 6)         ;; a dark ammo pickup gives him two volleys
+(defconstant BF_SIG_POWER_PICKUP 0.33334)     ;; and a third of his blast's gauge: three fill it (round 77, the author's wish)
+(defconstant BF_SIG_SHOTS 50.0)               ;; his shots (Jak's red ammo, round 72) each life and at most: the red gun 1's stock maximum (fact-h.gc ammo-red-max)
 (defconstant BF_ROCKET_PICKUP 5)             ;; rockets or grenades in a fallen jetpack guard's or robotguard's dark ammo pickup
 (defconstant BF_ROCKET_SPEED (meters 60))    ;; its flight, straight from the jetpack to the crosshair
 (defconstant BF_ROCKET_LIFE (seconds 3))     ;; it bursts where it is after this long (180 m)
@@ -1050,7 +1419,9 @@
 
 (defmethod init-proj-settings! ((this bf-rocket))
   "The guard-shot's settings, then the rocket's: the missile model at the dark gun 3's scale, its
-   trail, its speed and life; the red gun 3's firing sound."
+   trail, its speed and life; the dark gun 3's firing sound, whose missile it wears (the mod's
+   bf-purple-shot, round 72, the author's wish; the red gun 3's until then: the stock purple-3-shot
+   lives in the dark gun 3's mode bank alone, heard only while Jak held that gun)."
   (call-parent-method this)
   (initialize-skeleton
     this
@@ -1061,7 +1432,7 @@
   (set! (-> this part) (create-launch-control group-gun-dark3-missile-trail this))
   (set! (-> this max-speed) BF_ROCKET_SPEED)
   (set! (-> this timeout) BF_ROCKET_LIFE)
-  (sound-play "red3-fire")
+  (sound-play "bf-purple-shot")
   (none)
   )
 
@@ -1140,8 +1511,9 @@
 
 (defun bf-rocket-burst ((this bf-rocket))
   "The rocket bursts where it is, as the red gun 3's grenade (gun-red-shot.gc impact): its blast's
-   sound, particles and sphere, its damage (`bf-rocket-damage`); the model hidden."
-  (sound-play "red3-blast" :position (-> this root trans))
+   sound (heard across the battle, `bf-blast-sound`, round 71), particles and sphere, its damage
+   (`bf-rocket-damage`); the model hidden."
+  (bf-blast-sound (static-sound-spec "red3-blast" :group 0 :fo-min 20 :fo-max 100) (-> this root trans))
   (vector-copy! (-> *launch-matrix* trans) (-> this root trans))
   (if (logtest? (-> group-gun-red3-shot-explode flags) (sp-group-flag sp13))
       (part-tracker-spawn part-tracker-subsampler :to *entity-pool* :group group-gun-red3-shot-explode)
@@ -1182,7 +1554,8 @@
 (defmethod init-proj-settings! ((this bf-grenade))
   "The guard-shot's settings (not the rocket's, whose model would be set up too), then the red gun 3
    grenade's model at its scale and its glow, the rocket's speed and life, the red gun 3's firing
-   sound."
+   sound (the mod's bf-red3-fire, round 71: the stock red3-fire is in the red gun 3's mode bank
+   alone)."
   ((method-of-type guard-shot init-proj-settings!) this)
   (initialize-skeleton
     this
@@ -1193,23 +1566,15 @@
   (set! (-> this part) (create-launch-control group-gun-red3-shot-glow this))
   (set! (-> this max-speed) BF_ROCKET_SPEED)
   (set! (-> this timeout) BF_ROCKET_LIFE)
-  (sound-play "red3-fire")
+  (sound-play "bf-red3-fire")
   (none)
   )
 
-(defbehavior bf-avatar-rocket bf-avatar ((grenade? symbol))
-  "L1: a jetpack guard's rocket from its first gun, or with GRENADE? a robotguard's grenade from its
-   fists in turn (`left-hand?`, round 38): one of `*bf*` rockets, toward the crosshair's aim point,
-   straight at BF_ROCKET_SPEED (a `bf-rocket` or a `bf-grenade`, Jak its owner: its hits are his)."
-  (let* ((art (bf-class-art-of (-> self class)))
-         (from (bf-joint-pos self (if (and grenade? (-> self left-hand?)) (-> art gun1) (-> art gun0)) (new 'stack-no-clear 'vector)))
-         (dir (vector-! (new 'stack-no-clear 'vector) (-> self aim) from))
-         (params (new 'stack-no-clear 'projectile-init-by-other-params))
-         )
-    (if (< (vector-length dir) (meters 1))
-        (bf-view-forward dir)
-        )
-    (vector-normalize! dir BF_ROCKET_SPEED)
+(defun bf-launch-rocket ((from vector) (vel vector) (life time-frame) (grenade? symbol))
+  "A `bf-rocket` (or with GRENADE? a `bf-grenade`) from FROM at VEL, bursting after LIFE at the latest,
+   Jak its owner: its hits are his (round 68: out of `bf-avatar-rocket`, for Krew's rockets and his
+   missiles from the sky too, battlefront-krew.gc)."
+  (let ((params (new 'stack-no-clear 'projectile-init-by-other-params)))
     (set! (-> params ent) (-> *target* entity))
     (set! (-> params charge) 1.0)
     (set! (-> params options) (projectile-options))
@@ -1225,13 +1590,30 @@
       (set! (-> info attack-id) id)
       (set! (-> params attack-id) id)
       )
-    (set! (-> params timeout) BF_ROCKET_LIFE)
+    (set! (-> params timeout) life)
     (vector-copy! (-> params pos) from)
-    (vector-copy! (-> params vel) dir)
+    (vector-copy! (-> params vel) vel)
     (if grenade?
         (spawn-projectile bf-grenade params *target* *default-dead-pool*)
         (spawn-projectile bf-rocket params *target* *default-dead-pool*)
         )
+    )
+  (none)
+  )
+
+(defbehavior bf-avatar-rocket bf-avatar ((grenade? symbol))
+  "L1: a jetpack guard's rocket from its first gun, or with GRENADE? a robotguard's grenade from its
+   fists in turn (`left-hand?`, round 38): one of `*bf*` rockets, toward the crosshair's aim point,
+   straight at BF_ROCKET_SPEED (a `bf-rocket` or a `bf-grenade`, Jak its owner: its hits are his)."
+  (let* ((art (bf-class-art-of (-> self class)))
+         (from (bf-joint-pos self (if (and grenade? (-> self left-hand?)) (-> art gun1) (-> art gun0)) (new 'stack-no-clear 'vector)))
+         (dir (vector-! (new 'stack-no-clear 'vector) (-> self aim) from))
+         )
+    (if (< (vector-length dir) (meters 1))
+        (bf-view-forward dir)
+        )
+    (vector-normalize! dir BF_ROCKET_SPEED)
+    (bf-launch-rocket from dir BF_ROCKET_LIFE grenade?)
     )
   (if grenade?
       (set! (-> self left-hand?) (not (-> self left-hand?)))
@@ -1243,17 +1625,64 @@
   (none)
   )
 
+(defbehavior bf-avatar-rifle-pose bf-avatar ((moving? symbol) (clip int) (kick float))
+  "A foot guard's rifle at its aim, CLIP (gun-attack) from KICK of a frame on toward its raised rifle
+   back to its first frame: BF_SHOT_KICK a shot's recoil, 0 the rifle raised before the first shot
+   (round 67). MOVING?, on the upper body over the walk or the run, the player moving on (round 64,
+   the author's wish; `bf-avatar-top-kick`, `bf-avatar-top-ease` lowers it after); else on the whole
+   body, the player still and facing the crosshair (round 28, the author's wish;
+   `bf-avatar-rifle-update`: rifle-step 1 the recoil, 3 the raise)."
+  (cond
+    (moving?
+     (set! (-> self rifle-step) 0)
+     (bf-avatar-top-kick clip kick)
+     )
+    (else
+      (set! (-> self rifle-step) (if (= kick 0.0) 3 1))
+      (set! (-> self rifle-until) (+ (current-time) BF_RIFLE_MAX))
+      ;; a rifle held up on the upper body by a shot on the move gives way to this one (round 66;
+      ;; the stock control fades it out, process-drawable.gc)
+      (let ((top (-> self skel top-anim)))
+        (if (and top (zero? (-> self top-step)))
+            (set! (-> top interp) 0.0)
+            )
+        )
+      ;; still from the shot's own frame
+      (bf-avatar-still!)
+      )
+    )
+  (none)
+  )
+
 (defbehavior bf-avatar-fire bf-avatar ()
   "R1: fire the class weapon if its ammo lasts: a shot, a grenade, or the first shot of a salvo
    (jetpacks and robotguard: a second shot follows BF_SALVO_GAP later, `bf-avatar-moves`). A guard's
    rifle fires from its magazine, its clip on the upper body (`bf-avatar-top-play`): the shot that
    empties it starts a reload from the reserve (`bf-avatar-top-update`), and an empty one reloads
-   instead of firing. A grenade comes out of the grenades carried (Jak's red ammo)."
+   instead of firing. A grenade comes out of the grenades carried (Jak's red ammo). Since round 67 a
+   foot guard's rifle down (no shot for BF_AIM_HOLD, or kneeling down) is raised first: the shot
+   leaves once it points where it aims (`shot-at`, the avatar's code), R1 let go by then or not."
   (let* ((art (bf-class-art-of (-> self class)))
          (hold (seconds 0.4))
          (guard? (bf-guard-class? (-> self class)))
          (weapon (-> *bf* weapon))
          (rifle? (and guard? (= weapon BF_WEAPON_RIFLE)))
+         ;; a foot guard on the move shoots on its upper body (round 64, the author's wish)
+         (moving? (the-as symbol (or (< 0.3 *bf-stick-push*)
+                                     (and *target* (< BF_MOVE_SHOT (vector-xz-length (-> *target* control transv))))
+                                     )
+                          )
+                  )
+         ;; when its rifle points where it aims (round 67): kneeling, once down; standing, at once
+         ;; while still up from its last shot (`aim-until`), else BF_AIM_RAISE from now
+         (ready (cond
+                  ((not rifle?) 0)
+                  ((-> self crouch?) (+ (-> self crouch-time) BF_KNEEL_IN_TIME))
+                  ((< (current-time) (-> self aim-until)) 0)
+                  (else (+ (current-time) BF_AIM_RAISE))
+                  )
+                )
+         (raise? #f)
          )
     (cond
       ((and rifle? (<= (-> *bf* mag BF_WEAPON_RIFLE) 0))
@@ -1264,39 +1693,49 @@
        ;; out of ammo: nothing fires
        (set! hold 0)
        )
+      ((and guard? (= weapon BF_WEAPON_GRENADE) moving?)
+       ;; round 68 (the author's wish): on the move, the stock grenade guard's throw on the upper body
+       ;; over the walk or the run, its aim (artist frames 1 to 12) then held there until the launcher
+       ;; lies along the line to the aim, the grenade out then (`bf-avatar-top-update`, top-step 4 to 6)
+       (bf-avatar-top-stop)
+       (set-time! (-> self grenade-time))
+       (set! (-> self top-step) 4)
+       (set! (-> self throw-until) (+ (current-time) BF_THROW_MAX))
+       (set! (-> self aim-until) (+ (current-time) (seconds 1)))
+       (bf-avatar-top-play BF_CLIP_GRENADE 1.0 12.0 1.5 #f)
+       (set! hold (seconds 0.9))
+       )
       ((and guard? (= weapon BF_WEAPON_GRENADE))
        ;; the stock grenade guard's throw on the whole body, standing still, facing the crosshair:
-       ;; the grenade leaves at its frame 12 (`bf-avatar-throw-update`)
+       ;; the grenade leaves at its frame 12 (`bf-avatar-throw-update`); since round 68 once the
+       ;; launcher points at the aim too
        (bf-avatar-top-stop)
        (set-time! (-> self grenade-time))
        (set! (-> self throw-step) 1)
        (set! (-> self throw-until) (+ (current-time) BF_THROW_MAX))
        (set! hold (seconds 0.7))
        )
+      ((< (current-time) ready)
+       ;; round 67, the author's play: the shot left as R1 went down, the rifle still across the
+       ;; guard's chest, its round flying off at a right angle to the barrel. The rifle raised first
+       ;; (gun-attack's first frame blends in over BF_AIM_RAISE, the upper body turns to the
+       ;; crosshair fast, `bf-avatar-aim-torso`), the shot at READY; kneeling, its clip down raises it
+       (set! raise? #t)
+       (set! (-> self shot-at) ready)
+       (set! hold (+ (- ready (current-time)) (seconds 0.1)))
+       (when (not (-> self crouch?))
+         (set! (-> self aim-until) (+ ready BF_AIM_HOLD))
+         (bf-avatar-rifle-pose moving? (the-as int (-> art shoot)) 0.0)
+         )
+       )
       (else
         (bf-avatar-shot)
-        ;; the stock rifle guard's shot (guard-rifle.gc attack: gun-attack, the whole clip) on the
-        ;; whole body, the player still and facing the crosshair (`bf-avatar-rifle-update`;
-        ;; the author's wish, round 28: on the upper body, round 26, he fired on the run); on the
-        ;; move, on the upper body since round 64 (the author's wish). Kneeling, its whole-body clip
-        ;; is already the kneeling shot
+        ;; the stock rifle guard's shot clip, its aim and a recoil (`bf-avatar-rifle-pose`).
+        ;; Kneeling, its whole-body clip is already the kneeling shot
         (when (and guard? (not (-> self crouch?)))
-          (cond
-            ((or (< 0.3 *bf-stick-push*)
-                 (and *target* (< BF_MOVE_SHOT (vector-xz-length (-> *target* control transv))))
-                 )
-             ;; on the move (round 64, the author's wish): the shot on the upper body over the
-             ;; walk or the run, the player moving on
-             (set! (-> self rifle-step) 0)
-             (bf-avatar-top-play (the-as int (-> art shoot)) 0.0 -1.0 1.5 #t)
-             )
-            (else
-              (set! (-> self rifle-step) 1)
-              (set! (-> self rifle-until) (+ (current-time) BF_RIFLE_MAX))
-              ;; still from the shot's own frame
-              (bf-avatar-still!)
-              )
-            )
+          ;; its rifle held up until BF_AIM_HOLD after this shot (round 66)
+          (set! (-> self aim-until) (+ (current-time) BF_AIM_HOLD))
+          (bf-avatar-rifle-pose moving? (the-as int (-> art shoot)) BF_SHOT_KICK)
           )
         (case (-> self class)
           ((BF_CLASS_BLUE_JETPACK BF_CLASS_RED_JETPACK BF_CLASS_ROBOGUARD)
@@ -1306,8 +1745,8 @@
           )
         )
       )
-    ;; a rifle shot came out of the magazine
-    (when (and rifle? (> hold 0))
+    ;; a rifle shot came out of the magazine (not its raise)
+    (when (and rifle? (> hold 0) (not raise?))
       (+! (-> *bf* mag BF_WEAPON_RIFLE) -1)
       (if (<= (-> *bf* mag BF_WEAPON_RIFLE) 0)
           (set! (-> self reload?) #t)
@@ -1358,7 +1797,12 @@
   (case (-> self throw-step)
     ((1)
      (ja :num! (seek! (ja-aframe 12.0 0) 1.5))
-     (when (ja-done? 0)
+     ;; round 68: and the launcher along the line to the aim (its body turning, `bf-avatar-place`)
+     (when (and (ja-done? 0)
+                (or (< (bf-avatar-barrel-heading-off) BF_AIM_TOLERANCE)
+                    (time-elapsed? (-> self grenade-time) (+ BF_FACE_WAIT (seconds 0.3)))
+                    )
+                )
        (bf-avatar-throw!)
        (set! (-> self throw-step) 2)
        (ja :frame-num (ja-aframe 22.0 0))
@@ -1376,18 +1820,23 @@
 
 (defbehavior bf-avatar-rifle-update bf-avatar ()
   "A guard's rifle shot on its clip's frame (the clip loop of `bf-avatar-init-by-other`): the stock
-   rifle guard's shot clip (gun-attack) on the whole body, from its first frame to its last, as the
-   stock guard plays it (guard-rifle.gc attack: `seek! max`); the shot left as R1 fired it
-   (`bf-avatar-fire`). Its artist frames 12 to 22 (round 26) lie before the clip's own first one:
-   seeking them ended the shot at once (round 28's tests)."
+   rifle guard's shot clip (gun-attack) on the whole body, held at its aim (its first frame), and
+   since round 66 a recoil: BF_SHOT_KICK of a frame on toward its raised rifle at the shot, then
+   back to the aim at BF_SHOT_SETTLE (until round 65 the whole clip from its first frame, as the
+   stock guard plays it for a shot in 0.67 s, started over at each of the rifle's four shots a
+   second); the shot left as R1 fired it (`bf-avatar-fire`). Step 3 (round 67): the rifle raised
+   before the first shot, the aim held until the shot (`shot-at`) sets step 1."
   (case (-> self rifle-step)
-    ((1)
+    ((3)
      (ja :frame-num 0.0)
+     )
+    ((1)
+     (ja :frame-num BF_SHOT_KICK)
      (set! (-> self rifle-step) 2)
      )
     ((2)
-     (ja :num! (seek!))
-     (if (ja-done? 0)
+     (ja :num! (seek! 0.0 BF_SHOT_SETTLE))
+     (if (>= 0.0 (ja-frame-num 0))
          (set! (-> self rifle-step) 0)
          )
      )
@@ -1431,6 +1880,8 @@
                 (when (not struck?)
                   (set! struck? #t)
                   (bf-send-attack-pen foe BF_DMG_TAZER (penetrate generic-attack lunge jak-blue-shot))
+                  ;; electrocuted as Jak is (round 67)
+                  (bf-shock-look foe)
                   )
                 (when (and (< t (+ delay BF_ZAP_TIME)) (time-elapsed? last (seconds 0.05)))
                   (set-time! last)
@@ -1459,7 +1910,7 @@
                 ;; the finishing strike, on a foe the shock left standing, then the end (a frame
                 ;; slowed by the effects may come late: no narrow window)
                 (when (>= t (+ delay BF_ZAP_FINISH))
-                  (if (not (focus-test? foe dead inactive))
+                  (if (and (not (focus-test? foe dead inactive)) (not (bf-shock-dies-alone? foe)))
                       (bf-send-attack-pen foe BF_DMG_TAZER (penetrate generic-attack lunge jak-blue-shot))
                       )
                   (set! done? #t)
@@ -1874,6 +2325,316 @@
   )
 
 
+;; Jak 1's red eco (round 68, the author's wish: Krew's red eco, the pickups the fallen units leave
+;; him, `bf-queue-drop`). As blue eco above, Jak 3 keeps red eco's pickup (collectables.gc eco-red) but
+;; its particles, group-eco-red, its pickup burst group-eco-red-collect and its flash group-red-collect,
+;; are in the debug-only file (engine/debug/debug-part.gc, Jak 3's own port of Jak 1's, the same
+;; effects-page textures): copied here, the same ids, with the launchers they hand over to (parts 458,
+;; 572 to 574, 578; 418 and 455 are in collectables-part.gc). A debug boot defines them twice.
+(defpartgroup group-eco-red
+  :id 158
+  :bounds (static-bspherem 0 0 0 1)
+  :parts ((sp-item 571 :flags (sp3) :binding 567)
+    (sp-item 567 :flags (sp2 sp3) :binding 568)
+    (sp-item 567 :flags (sp2 sp3) :binding 568)
+    (sp-item 567 :flags (sp2 sp3) :binding 568)
+    (sp-item 567 :flags (sp2 sp3) :binding 568)
+    (sp-item 567 :flags (sp2 sp3) :binding 568)
+    (sp-item 567 :flags (sp2 sp3) :binding 568)
+    (sp-item 568 :flags (sp2 sp3) :binding 569)
+    (sp-item 568 :flags (sp2 sp3) :binding 569)
+    (sp-item 568 :flags (sp2 sp3) :binding 569)
+    (sp-item 569 :fade-after (meters 100) :flags (sp2 sp3) :binding 570)
+    (sp-item 569 :fade-after (meters 100) :flags (sp2 sp3) :binding 570)
+    (sp-item 569 :fade-after (meters 100) :flags (sp2 sp3) :binding 570)
+    (sp-item 570 :fade-after (meters 90) :falloff-to (meters 110) :flags (sp2))
+    (sp-item 570 :fade-after (meters 90) :falloff-to (meters 110) :flags (sp2))
+    (sp-item 570 :fade-after (meters 90) :falloff-to (meters 110) :flags (sp2))
+    )
+  )
+
+(defpart 571
+  :init-specs ((:texture (hotdot level-default-sprite))
+    (:num 1.0)
+    (:x (meters 4))
+    (:scale-x (meters 0.01))
+    (:scale-y :copy scale-x)
+    (:timer (seconds -0.005))
+    (:flags (sp-cpuinfo-flag-3 sp-cpuinfo-flag-14))
+    (:func 'sparticle-track-root-prim)
+    )
+  )
+
+(defpart 567
+  :init-specs ((:texture (bigpuff level-default-sprite))
+    (:num 6.0)
+    (:y (meters 0) (meters 16))
+    (:z (meters 0.15) (meters 0.2))
+    (:scale-x (meters 2) (meters 2))
+    (:rot-z (degrees 0) (degrees 360))
+    (:scale-y :copy scale-x)
+    (:r 128.0 128.0)
+    (:g 0.0 64.0)
+    (:b 0.0)
+    (:a 24.0)
+    (:omega (degrees 0) (degrees 360))
+    (:vel-x (meters 0.0148148155) (meters 0.0044444446))
+    (:vel-y (meters 0))
+    (:vel-z (meters 0))
+    (:rotvel-z (degrees -0.1) 1 (degrees 0.2))
+    (:timer (seconds -0.005))
+    (:flags (sp-cpuinfo-flag-3 ready-to-launch sp-cpuinfo-flag-14))
+    (:func 'eco-fadeout)
+    (:next-time (seconds 0.035))
+    (:next-launcher 572)
+    )
+  )
+
+(defpart 572
+  :init-specs ((:fade-a -0.16) (:timer (seconds 0.5)))
+  )
+
+(defpart 568
+  :init-specs ((:texture (hotdot level-default-sprite))
+    (:num 1.0)
+    (:y (meters 0) (meters 16))
+    (:z (meters 0.25) (meters 0.1))
+    (:scale-x (meters 0.6) (meters 0.4))
+    (:scale-y :copy scale-x)
+    (:r 128.0 128.0)
+    (:g 64.0 64.0)
+    (:a 32.0)
+    (:omega (degrees 0) (degrees 360))
+    (:vel-x (meters 0.017777778) (meters 0.0148148155))
+    (:vel-y (meters 0))
+    (:vel-z (meters 0))
+    (:timer (seconds -0.005))
+    (:flags (sp-cpuinfo-flag-2 sp-cpuinfo-flag-3 ready-to-launch sp-cpuinfo-flag-14))
+    (:func 'eco-fadeout)
+    (:next-time (seconds 0.035))
+    (:next-launcher 573)
+    )
+  )
+
+(defpart 573
+  :init-specs ((:fade-a -0.21333334) (:timer (seconds 0.5)))
+  )
+
+(defpart 569
+  :init-specs ((:texture (hotdot level-default-sprite))
+    (:num 1.0)
+    (:x (meters 0) (meters 16))
+    (:y (meters 0) (meters 16))
+    (:z (meters 0.07) (meters 0.03))
+    (:scale-x (meters 0.6) (meters 0.6))
+    (:scale-y :copy scale-x)
+    (:r 128.0 128.0)
+    (:g 64.0 64.0)
+    (:a 32.0)
+    (:vel-x (meters 0.11259259))
+    (:timer (seconds -0.005))
+    (:flags (sp-cpuinfo-flag-2 sp-cpuinfo-flag-3 ready-to-launch sp-cpuinfo-flag-14))
+    (:func 'eco-fadeout)
+    (:next-time (seconds 0.035))
+    (:next-launcher 573)
+    )
+  )
+
+(defpart 570
+  :init-specs ((:texture (bigpuff level-default-sprite))
+    (:num 0.1 1.0)
+    (:scale-x (meters 0.4) (meters 0.2))
+    (:rot-z (degrees 0) (degrees 360))
+    (:scale-y :copy scale-x)
+    (:r 100.0 28.0)
+    (:g 64.0 64.0)
+    (:b 0.0)
+    (:a 32.0 32.0)
+    (:scalevel-x (meters -0.00038095238))
+    (:rotvel-z (degrees -1.2) (degrees 2.4))
+    (:scalevel-y :copy scalevel-x)
+    (:fade-g -0.4)
+    (:fade-a -0.01904762)
+    (:accel-y (meters 0.000100000005) (meters 0.00015))
+    (:timer (seconds 0.1) (seconds 0.497))
+    (:flags (sp-cpuinfo-flag-2 sp-cpuinfo-flag-3 sp-cpuinfo-flag-14))
+    (:next-time (seconds 0.8))
+    (:next-launcher 574)
+    )
+  )
+
+(defpart 574
+  :init-specs ((:fade-g 0.0))
+  )
+
+(defpartgroup group-eco-red-collect
+  :id 159
+  :duration (seconds 0.5)
+  :linger-duration (seconds 2)
+  :flags (sp0)
+  :bounds (static-bspherem 0 0 0 12)
+  :parts ((sp-item 577 :flags (sp3) :binding 575)
+    (sp-item 575 :flags (sp2 sp3) :binding 576)
+    (sp-item 575 :flags (sp2 sp3) :binding 576)
+    (sp-item 575 :flags (sp2 sp3) :binding 576)
+    (sp-item 575 :flags (sp2 sp3) :binding 576)
+    (sp-item 575 :flags (sp2 sp3) :binding 576)
+    (sp-item 576 :fade-after (meters 40) :flags (sp2))
+    (sp-item 576 :fade-after (meters 40) :flags (sp2))
+    (sp-item 576 :fade-after (meters 40) :flags (sp2))
+    (sp-item 576 :fade-after (meters 40) :flags (sp2))
+    (sp-item 576 :fade-after (meters 40) :flags (sp2))
+    )
+  )
+
+(defpart 577
+  :init-specs ((:texture (starflash level-default-sprite))
+    (:num 1.0)
+    (:scale-x (meters 4))
+    (:rot-z (degrees 0) (degrees 360))
+    (:scale-y :copy scale-x)
+    (:r 128.0 128.0)
+    (:g 0.0 64.0)
+    (:b 0.0)
+    (:a 128.0)
+    (:fade-a -3.2)
+    (:timer (seconds 0.5))
+    (:flags (sp-cpuinfo-flag-3 sp-cpuinfo-flag-14))
+    (:func 'part-tracker-track-root)
+    (:next-time (seconds 0.05))
+    (:next-launcher 418)
+    )
+  )
+
+(defpart 575
+  :init-specs ((:texture (hotdot level-default-sprite))
+    (:num 5.0)
+    (:y (meters -4) (meters 16))
+    (:z (meters 0.08))
+    (:scale-x (meters 0.3) (meters 0.2))
+    (:scale-y :copy scale-x)
+    (:r 255.0)
+    (:g 128.0)
+    (:b 0.0)
+    (:a 127.0)
+    (:omega (degrees 0) (degrees 360))
+    (:vel-x (meters -0.017777778) 2.0 (meters 0.035555556))
+    (:vel-y (meters 0))
+    (:vel-z (meters 0.08))
+    (:accel-z (meters -0.0053333333))
+    (:timer (seconds 0.5))
+    (:flags (sp-cpuinfo-flag-2 sp-cpuinfo-flag-3 ready-to-launch sp-cpuinfo-flag-14))
+    )
+  )
+
+(defpart 576
+  :init-specs ((:texture (bigpuff level-default-sprite))
+    (:num 1.0)
+    (:scale-x (meters 1) (meters 0.5))
+    (:rot-z (degrees 0) (degrees 360))
+    (:scale-y :copy scale-x)
+    (:r 100.0 28.0)
+    (:g 64.0 64.0)
+    (:b 0.0)
+    (:a 64.0 32.0)
+    (:vel-y (meters 0.0033333334) (meters 0.006666667))
+    (:scalevel-x (meters -0.005555555))
+    (:rotvel-z (degrees -1.2) (degrees 2.4))
+    (:scalevel-y :copy scalevel-x)
+    (:fade-g -2.0)
+    (:fade-a -0.22857143)
+    (:accel-y (meters 0.000100000005) (meters 0.00015))
+    (:timer (seconds 0.18))
+    (:flags (sp-cpuinfo-flag-2 sp-cpuinfo-flag-3 sp-cpuinfo-flag-14))
+    (:next-time (seconds 0.8))
+    (:next-launcher 578)
+    )
+  )
+
+(defpart 578
+  :init-specs ((:fade-g 0.0))
+  )
+
+(defpart 458
+  :init-specs ((:scalevel-x (meters -0.025)) (:scalevel-y :copy scalevel-x))
+  )
+
+(defpartgroup group-red-collect
+  :id 171
+  :duration (seconds 0.017)
+  :linger-duration (seconds 4)
+  :flags (sp0)
+  :bounds (static-bspherem 0 0 0 12)
+  :parts ((sp-item 620) (sp-item 621) (sp-item 622))
+  )
+
+(defpart 620
+  :init-specs ((:texture (motion-blur-part level-default-sprite))
+    (:num 16.0)
+    (:scale-x (meters 6) (meters 1))
+    (:rot-x 4)
+    (:rot-z (degrees 0) (degrees 360))
+    (:scale-y (meters 0.5) (meters 1))
+    (:r 128.0 128.0)
+    (:g 0.0 64.0)
+    (:b 0.0)
+    (:a 0.0)
+    (:scalevel-x (meters 0.009765625))
+    (:rotvel-z (degrees -0.3) (degrees 0.6))
+    (:scalevel-y (meters 0.009765625))
+    (:fade-a 2.1333334)
+    (:timer (seconds 1.5))
+    (:flags (sp-cpuinfo-flag-2 sp-cpuinfo-flag-3 sp-cpuinfo-flag-14))
+    (:func 'sparticle-track-root)
+    (:next-time (seconds 0.017) (seconds 0.065))
+    (:next-launcher 455)
+    )
+  )
+
+(defpart 621
+  :init-specs ((:texture (motion-blur-part level-default-sprite))
+    (:num 6.0)
+    (:scale-x (meters 8) (meters 2))
+    (:rot-x 4)
+    (:rot-z (degrees 0) (degrees 360))
+    (:scale-y (meters 0.5))
+    (:r 128.0 128.0)
+    (:g 0.0 64.0)
+    (:b 0.0)
+    (:a 0.0)
+    (:scalevel-x (meters 0.009765625))
+    (:rotvel-z (degrees -0.3) (degrees 0.6))
+    (:fade-a 2.1333334)
+    (:timer (seconds 1.5))
+    (:flags (sp-cpuinfo-flag-2 sp-cpuinfo-flag-3 sp-cpuinfo-flag-14))
+    (:func 'sparticle-track-root)
+    (:next-time (seconds 0.017) (seconds 0.065))
+    (:next-launcher 455)
+    )
+  )
+
+(defpart 622
+  :init-specs ((:texture (starflash level-default-sprite))
+    (:num 1.0)
+    (:scale-x (meters 6))
+    (:rot-z (degrees 0))
+    (:scale-y :copy scale-x)
+    (:r 128.0 128.0)
+    (:g 0.0 64.0)
+    (:b 0.0)
+    (:a 128.0)
+    (:scalevel-x (meters 0.1))
+    (:rotvel-z (degrees -0.8))
+    (:scalevel-y :copy scalevel-x)
+    (:fade-a -0.42666668)
+    (:timer (seconds 1))
+    (:flags (sp-cpuinfo-flag-2 sp-cpuinfo-flag-3 sp-cpuinfo-flag-14))
+    (:func 'sparticle-track-root)
+    (:next-time (seconds 0.2))
+    (:next-launcher 458)
+    )
+  )
+
 ;; Jak 1's blue eco arc on a glowing body (jak1 powerups.gc part 257, its zigzag texture Jak 3's
 ;; lightning frame, as above); Jak 3's own (powerups.gc part 786) is a white strip. Its fade is Jak
 ;; 3's copy of Jak 1's (part 787, jak1 part 258).
@@ -1954,43 +2715,176 @@
     )
   )
 
-(defbehavior bf-avatar-nova bf-avatar ()
-  "Spider, L1 once charged (`bf-nova-charge`; round 38, the author's wish): it blows itself up as the
-   dark gun 3's Super Nova (gun-dark-shot.gc gun-dark-3-nuke impact) without its white screen and
-   blur, BF_NOVA_RADIUS across: a process at the spider's feet plays its explosion sound (pg3nxplo,
-   streamed, queued at once and played once ready, else the stock fallback), its mushroom cloud
-   (round 39: the stalk's column of smoke and glows, group-gun-dark3-stalk, under its dome,
-   gun-dark-3-sphere growing to the Super Nova's size from 5 m up, rising, then fading over
-   BF_NOVA_LIFE), its shock rings, smoke and debris (group-gun-dark3-ring), the camera's shake and
-   the pad's buzz; strikes every foe within reach (`bf-nova-strike`, `*bf*` nova-kills); then kills
-   the player (a deadly attack from the blast). The spider marks itself `nova?`: its model stays
-   hidden BF_NOVA_VIEW and the camera pulls back to show the cloud (`bf-cam-rig-update`). Up close,
-   the stalk's glows and the dome washed the screen out (round 38, seen in game): the camera is
-   far by then."
-  (set! (-> self nova?) #t)
-  (set-time! (-> self nova-from))
-  (vector-copy! (-> self nova-pos) (-> *target* control trans))
+;; The Oracle's mushroom stalk (round 75, the author's wish: the Super Nova's cloud, much bigger and more
+;; imposing): the Super Nova's stalk (gun-part.gc group-gun-dark3-stalk, parts 375 to 378) four times as
+;; big (BF_NUKE_DOME / BF_NOVA_DOME), its sizes, offsets, speeds and growth times 4 and twice its smoke:
+;; the stock stalk's 1 m puffs and 30 m glow vanished 200 m off, the dome floating over nothing (seen in
+;; game). Spawned by `bf-nuke-cloud` for a dome bigger than the spider's.
+(defconstant group-bf-nuke-stalk (-> *part-group-id-table* 1606))
+
+(defpartgroup group-bf-nuke-stalk
+  :id 1606
+  :duration (seconds 0.085)
+  :linger-duration (seconds 8)
+  :flags (sp0)
+  :bounds (static-bspherem 0 0 0 640)
+  :parts ((sp-item 5256 :flags (sp3)) (sp-item 5257) (sp-item 5258) (sp-item 5259 :flags (sp3)))
+  )
+
+;; the column's smoke (part 377 times 4), its fade at the end the stock part 379's
+(defpart 5258
+  :init-specs ((:texture (edge-cloud level-default-sprite))
+    (:num 20.0)
+    (:x (meters 2) (meters 4))
+    (:y (meters -16) (meters 32))
+    (:scale-x (meters 4))
+    (:rot-x 4)
+    (:rot-z (degrees -90))
+    (:scale-y (meters 4))
+    (:r 255.0)
+    (:g 120.0 40.0)
+    (:b 40.0 10.0)
+    (:a 128.0)
+    (:scalevel-x (meters 0.006666667) (meters 0.013333334))
+    (:scalevel-y (meters 0.0026666666) (meters 0.0026666666))
+    (:fade-r -0.042666666)
+    (:fade-g -0.042666666)
+    (:fade-b -0.042666666)
+    (:fade-a -0.042666666)
+    (:accel-y (meters 0.0013333333) (meters 0.006666667))
+    (:friction 0.82)
+    (:timer (seconds 10))
+    (:flags (sp-cpuinfo-flag-2 sp-cpuinfo-flag-14))
+    (:next-time (seconds 5))
+    (:next-launcher 379)
+    (:conerot-x (degrees -10) (degrees 20))
+    (:rotate-y (degrees 0) (degrees 3600))
+    )
+  )
+
+;; the column's sparks (part 376 times 4)
+(defpart 5257
+  :init-specs ((:texture (water-drops level-default-sprite))
+    (:num 20.0)
+    (:x (meters 2) (meters 4))
+    (:y (meters -16) (meters 32))
+    (:scale-x (meters 4))
+    (:rot-x 4)
+    (:rot-z (degrees -90))
+    (:scale-y (meters 4))
+    (:r 255.0)
+    (:g 160.0 40.0)
+    (:b 90.0 30.0)
+    (:a 255.0)
+    (:scalevel-x (meters 0.006666667) (meters 0.013333334))
+    (:scalevel-y (meters 0.0026666666) (meters 0.0026666666))
+    (:fade-a -0.1275 -0.1275)
+    (:accel-y (meters 0.0013333333) (meters 0.006666667))
+    (:friction 0.82)
+    (:timer (seconds 10))
+    (:flags (sp-cpuinfo-flag-2 sp-cpuinfo-flag-3))
+    (:conerot-x (degrees -10) (degrees 20))
+    (:rotate-y (degrees 0) (degrees 3600))
+    )
+  )
+
+;; the rising glow under the cap (part 378 times 4)
+(defpart 5259
+  :init-specs ((:texture (glow-soft level-default-sprite))
+    (:num 1.0)
+    (:y (meters 22))
+    (:scale-x (meters 68))
+    (:rot-x (degrees 22.5))
+    (:rot-z (degrees 90))
+    (:scale-y (meters 28.8))
+    (:r 128.0)
+    (:g 128.0)
+    (:b 128.0)
+    (:a 255.0)
+    (:omega (degrees 6761.25))
+    (:vel-y (meters 0.022666667))
+    (:fade-a -0.10333333)
+    (:timer (seconds 10))
+    (:flags (sp-cpuinfo-flag-2 sp-cpuinfo-flag-3 glow))
+    (:userdata 16384.0)
+    )
+  )
+
+;; the column's orange glow (part 375 times 4)
+(defpart 5256
+  :init-specs ((:texture (glow-soft level-default-sprite))
+    (:num 1.0)
+    (:y (meters 20))
+    (:scale-x (meters 120))
+    (:rot-x (degrees 22.5))
+    (:scale-y (meters 200))
+    (:r 255.0)
+    (:g 128.0)
+    (:b 40.0)
+    (:a 255.0)
+    (:omega (degrees 6761.25))
+    (:fade-a -0.102)
+    (:timer (seconds 10))
+    (:flags (sp-cpuinfo-flag-2 sp-cpuinfo-flag-3 glow))
+    (:userdata 16384.0)
+    )
+  )
+
+(defun bf-nuke-cloud ((pos vector) (dome float) (life time-frame))
+  "The dark gun 3's Super Nova's blast at POS (gun-dark-shot.gc gun-dark-3-nuke impact) without its
+   white screen and blur, a process of its own for LIFE: its explosion sound (pg3nxplo, streamed,
+   queued at once and played once ready, else the stock fallback; the common bank's explosion at once
+   besides), its mushroom cloud (the stalk's column of smoke and glows, group-gun-dark3-stalk, under
+   its dome, gun-dark-3-sphere growing to the Super Nova's size times DOME over the first 40 % of LIFE
+   from 5 m up times DOME / 1.5, rising, then fading over its second half), its shock rings, smoke
+   and debris (group-gun-dark3-ring), the camera's shake and the pad's buzz. The spider's blast
+   (`bf-avatar-nova`, DOME BF_NOVA_DOME) and the Oracle's end (battlefront-artifact.gc, round 73).
+   Round 75 (the author's report: the cloud looked see-through): the Super Nova's mushroom picture
+   too, the one it draws on a quad facing the camera (gun-dark-3-nuke: a prim-strip of texture page 5
+   index #x1f, gray, as big as the dome, at the dome's top; the dome itself is only a see-through warp
+   sphere). Bigger than the spider's (the Oracle's), its stalk four times the Super Nova's
+   (group-bf-nuke-stalk), again every 0.8 s under the rising dome, at a random height up to the dome's
+   bottom: one at the foot left the dome floating over nothing. Returns nothing."
   (process-spawn-function
     process
     (lambda :behavior process
-      ((pos vector))
+      ((x float) (y float) (z float) (dome float) (life time-frame))
       ;; more than a spawned function's 256 bytes kept at each suspend ("suspend called without
       ;; enough stack", seen in game), set before anything else is allocated (game-save.gc does the
       ;; same)
       (stack-size-set! (-> self main-thread) 1024)
-      (let ((at (vector-copy! (new 'stack-no-clear 'vector) pos))
-            (top (vector-copy! (new 'stack-no-clear 'vector) pos))
+      (let ((at (new 'stack-no-clear 'vector))
+            (top (new 'stack-no-clear 'vector))
             (t0 (current-time))
             (snd (add-process *gui-control* self (gui-channel gun) (gui-action queue) "pg3nxplo" -99.0 0))
             (played? #f)
             (sphere (the-as handle #f))
+            (grow (/ dome BF_NOVA_DOME))
+            ;; the Oracle's column's next puff (round 75)
+            (next-col (+ (current-time) (seconds 0.8)))
+            ;; the mushroom's picture (round 75): drawn by the prim engine while this process lives. Kept
+            ;; as its distance from the process, never as a pointer (round 77, the author's report: the
+            ;; game crashed during the Oracle's blast): the dead pool's compaction moves the process
+            ;; (relocate.gc), which moves the prim engine's link to it but not a local variable, and a
+            ;; pointer kept across a suspend wrote its corners into the process now living there
+            (strip-off (- (the-as int (new 'process 'prim-strip 4 (new 'static 'texture-id :index #x1f :page #x5) (the-as string #f)))
+                          (the-as int self)
+                          )
+                       )
             )
+        (set-vector! at x y z 1.0)
+        (vector-copy! top at)
+        ;; its picture hidden until its corners are set (the loop below)
+        (set! (-> (the-as prim-strip (+ (the-as int self) strip-off)) num-verts) (the-as uint 0))
         (sound-params-set! *gui-control* snd #t 50 150 11 -1.0)
-        ;; the dome starts 5 m up, as the Super Nova's mushroom top
-        (+! (-> top y) (meters 5))
+        ;; the dome starts 5 m up (times its growth), as the Super Nova's mushroom top
+        (+! (-> top y) (* grow (meters 5)))
         ;; the cloud's column, the rings, the shake, the buzz
         (vector-copy! (-> *launch-matrix* trans) at)
-        (part-tracker-spawn part-tracker :to *entity-pool* :group group-gun-dark3-stalk)
+        (if (< 1.0 grow)
+            (part-tracker-spawn part-tracker :to *entity-pool* :group group-bf-nuke-stalk)
+            (part-tracker-spawn part-tracker :to *entity-pool* :group group-gun-dark3-stalk)
+            )
         (vector-copy! (-> *launch-matrix* trans) at)
         (part-tracker-spawn part-tracker :to *entity-pool* :group group-gun-dark3-ring)
         (activate! *camera-smush-control* 1228.8 45 1275 1.0 0.9 (-> *display* camera-clock))
@@ -2005,29 +2899,8 @@
           (set! (-> params alpha-val) 1.0)
           (set! sphere (ppointer->handle (process-spawn gun-dark-3-sphere params :name "gun-dark-3-sphere" :to self)))
           )
-        (set! (-> *bf* nova-kills) (bf-nova-strike at))
-        ;; the spider dies in its blast
-        (when *target*
-          (let ((msg (new 'stack-no-clear 'event-message-block)))
-            (set! (-> msg from) (process->ppointer self))
-            (set! (-> msg num-params) 2)
-            (set! (-> msg message) 'attack)
-            (set! (-> msg param 0) (the-as uint #f))
-            (set! (-> msg param 1)
-                  (the-as uint (static-attack-info :mask (vehicle-impulse-factor) ((id (new-attack-id))
-                                                                                   (damage 100.0)
-                                                                                   (vehicle-damage-factor 1.0)
-                                                                                   (vehicle-impulse-factor 1.0)
-                                                                                   (mode 'generic)
-                                                                                   )
-                                                  )
-                           )
-                  )
-            (send-event-function *target* msg)
-            )
-          )
         ;; the sound once streamed in; the dome grows, rises and fades
-        (while (not (time-elapsed? t0 BF_NOVA_LIFE))
+        (while (not (time-elapsed? t0 life))
           (when (not played?)
             (cond
               ((= (get-status *gui-control* snd) (gui-status ready))
@@ -2045,27 +2918,126 @@
                )
               )
             )
-          ;; the Super Nova's mushroom top rises 2 m a second (gun-part.gc *gun-dark-3-mushroom-speed*)
-          (+! (-> top y) (* 8192.0 (seconds-per-frame)))
-          (let* ((f (/ (the float (- (current-time) t0)) (the float BF_NOVA_LIFE)))
+          ;; the Super Nova's mushroom top rises 2 m a second (gun-part.gc *gun-dark-3-mushroom-speed*),
+          ;; times its growth
+          (+! (-> top y) (* grow 8192.0 (seconds-per-frame)))
+          ;; the Oracle's: the column again under the dome (round 75)
+          (when (and (< 1.0 grow) (< next-col (current-time)))
+            (set! next-col (+ (current-time) (seconds 0.8)))
+            (vector-copy! (-> *launch-matrix* trans) at)
+            (+! (-> *launch-matrix* trans y) (* (rand-vu) (fmax 0.0 (- (-> top y) (-> at y) (* dome (meters 4))))))
+            (part-tracker-spawn part-tracker :to *entity-pool* :group group-bf-nuke-stalk)
+            )
+          (let* ((f (/ (the float (- (current-time) t0)) (the float life)))
                  (fade (fmax 0.0 (* 2.0 (- f 0.5))))
                  (params (new 'stack-no-clear 'gun-dark-3-sphere-init-params))
+                 ;; the picture where it lies this frame (`strip-off`)
+                 (strip (the-as prim-strip (+ (the-as int self) strip-off)))
                  )
             ;; the Super Nova's size (gun-part.gc: 8 to 12 m across, 4 to 5 m up), reached over the
             ;; first 40 %, from small: at its stock size at once it held the camera, still close,
             ;; inside it (the screen dark, seen in game); then it fades
             (vector-copy! (-> params pos) top)
-            (set! (-> params size-x) (* BF_NOVA_DOME (lerp (meters 0.5) (meters 12) (fmin 1.0 (* 2.5 f)))))
-            (set! (-> params size-y) (* BF_NOVA_DOME (lerp (meters 0.3) (meters 5) (fmin 1.0 (* 2.5 f)))))
+            (set! (-> params size-x) (* dome (lerp (meters 0.5) (meters 12) (fmin 1.0 (* 2.5 f)))))
+            (set! (-> params size-y) (* dome (lerp (meters 0.3) (meters 5) (fmin 1.0 (* 2.5 f)))))
             (set! (-> params alpha-val) (square (- 1.0 fade)))
             (send-event (handle->process sphere) 'set-pos-and-size params)
+            ;; its picture (round 75): a quad facing the camera, SIZE-X to each side and SIZE-Y up and
+            ;; down from the dome's top, gray, fading with it (gun-dark-shot.gc gun-dark-3-nuke impact's
+            ;; trans, its strip)
+            (let ((up (vector-float*! (new 'stack-no-clear 'vector) *up-vector* (-> params size-y)))
+                  (side (new 'stack-no-clear 'vector))
+                  (k (- 1.0 fade))
+                  )
+              (let ((look (vector-! (new 'stack-no-clear 'vector) top (math-camera-pos))))
+                (set! (-> look y) 0.0)
+                (vector-cross! side *up-vector* look)
+                )
+              (vector-normalize! side (-> params size-x))
+              (dotimes (i 4)
+                (if (> (logand i 1) 0)
+                    (vector-float*! up up -1.0)
+                    )
+                (when (= i 2)
+                  (vector-float*! up up -1.0)
+                  (vector-float*! side side -1.0)
+                  )
+                (vector+! (-> strip data i pos) side up)
+                (vector+! (-> strip data i pos) (-> strip data i pos) top)
+                (set! (-> strip data i stq z) 0.0)
+                (set! (-> strip data i col) *color-gray*)
+                (set! (-> strip data i col a) (the int (* 127.0 k)))
+                (set! (-> strip data i col g) (the int (* 127.0 k)))
+                (set! (-> strip data i col b) (the int (* 127.0 k)))
+                )
+              )
+            (set! (-> strip alpha) (new 'static 'gs-alpha :b #x1 :d #x1))
+            (set! (-> strip adnops 0 cmds) (gs-reg64 test-1))
+            (set! (-> strip data0) (new 'static 'gs-test
+                                     :ate #x1
+                                     :atst (gs-atest greater-equal)
+                                     :aref #x32
+                                     :afail #x1
+                                     :zte #x1
+                                     :ztst (gs-ztest greater-equal)
+                                     )
+                  )
+            (set! (-> strip data 0 stq x) 1.0)
+            (set! (-> strip data 0 stq y) 1.0)
+            (set! (-> strip data 1 stq x) 1.0)
+            (set! (-> strip data 1 stq y) 0.0)
+            (set! (-> strip data 3 stq x) 0.0)
+            (set! (-> strip data 3 stq y) 0.0)
+            (set! (-> strip data 2 stq x) 0.0)
+            (set! (-> strip data 2 stq y) 1.0)
+            (set! (-> strip num-verts) (the-as uint 4))
             )
           (suspend)
           )
         )
       )
-    (-> *target* control trans)
+    (-> pos x)
+    (-> pos y)
+    (-> pos z)
+    dome
+    life
     :to *entity-pool*
+    )
+  (none)
+  )
+
+(defbehavior bf-avatar-nova bf-avatar ()
+  "Spider, L1 once charged (`bf-nova-charge`; round 38, the author's wish): it blows itself up as the
+   dark gun 3's Super Nova, BF_NOVA_RADIUS across: the Super Nova's cloud at the spider's feet
+   (`bf-nuke-cloud`, its dome BF_NOVA_DOME, over BF_NOVA_LIFE); strikes every foe within reach
+   (`bf-nova-strike`, `*bf*` nova-kills); then kills the player (a deadly attack from the blast). The
+   spider marks itself `nova?`: its model stays hidden BF_NOVA_VIEW and the camera pulls back to show
+   the cloud (`bf-cam-rig-update`). Up close, the stalk's glows and the dome washed the screen out
+   (round 38, seen in game): the camera is far by then."
+  (set! (-> self nova?) #t)
+  (set-time! (-> self nova-from))
+  (vector-copy! (-> self nova-pos) (-> *target* control trans))
+  (bf-nuke-cloud (-> *target* control trans) BF_NOVA_DOME BF_NOVA_LIFE)
+  (set! (-> *bf* nova-kills) (bf-nova-strike (-> self nova-pos)))
+  ;; the spider dies in its blast
+  (when *target*
+    (let ((msg (new 'stack-no-clear 'event-message-block)))
+      (set! (-> msg from) (process->ppointer self))
+      (set! (-> msg num-params) 2)
+      (set! (-> msg message) 'attack)
+      (set! (-> msg param 0) (the-as uint #f))
+      (set! (-> msg param 1)
+            (the-as uint (static-attack-info :mask (vehicle-impulse-factor) ((id (new-attack-id))
+                                                                             (damage 100.0)
+                                                                             (vehicle-damage-factor 1.0)
+                                                                             (vehicle-impulse-factor 1.0)
+                                                                             (mode 'generic)
+                                                                             )
+                                            )
+                     )
+            )
+      (send-event-function *target* msg)
+      )
     )
   (set-time! (-> self melee-time))
   (bf-combat!)
@@ -2118,15 +3090,70 @@
   (none)
   )
 
+(defbehavior bf-avatar-top-strike bf-avatar ()
+  "Guard classes and the robotguard, every frame (round 75): a close attack on the move, on the upper
+   body over the legs' clip (`bf-avatar-melee`, `top-step` 7 to 9). The robotguard's punch goes
+   through its three clips (wind-up, punch, back: `*bf-punch-clips*`), its blow as the punch starts
+   (`bf-avatar-punch`); a guard's rifle butt is one clip (step 9). Once the last ends the upper body is
+   free again (step 0). Rolled into a ball, the robotguard's punch stops at once. Side effects:
+   `top-step`, `melee-top?`, the upper body's clip."
+  (let ((top (-> self skel top-anim)))
+    (when (and top (>= (-> self top-step) 7))
+      (cond
+        ((-> self rolling?)
+         (set! (-> top interp) 0.0)
+         (set! (-> self top-step) 0)
+         (set! (-> self melee-top?) #f)
+         )
+        ((not (-> top frame-targ))
+         (case (-> self top-step)
+           ((7)
+            (set! (-> self top-step) 8)
+            (bf-avatar-top-play (-> *bf-punch-clips* 1) 0.0 -1.0 1.0 #f)
+            (bf-avatar-punch)
+            )
+           ((8)
+            (set! (-> self top-step) 9)
+            (bf-avatar-top-play (-> *bf-punch-clips* 2) 0.0 -1.0 1.0 #t)
+            )
+           (else
+             (set! (-> self top-step) 0)
+             (set! (-> self melee-top?) #f)
+             )
+           )
+         )
+        )
+      )
+    )
+  (none)
+  )
+
 (defbehavior bf-avatar-melee bf-avatar ()
   "Square: the unit's own close attack, BF_DMG_MELEE with Jak's punch sound (`bf-melee-hit`).
-   Guards strike with the rifle butt, hitting the nearest foe ahead within BF_MELEE_RANGE; the
+   Guards strike with the rifle butt, Jak's punch's reach, as the butt swings home
+   (`bf-avatar-butt`, round 78, the author's wish: 5 m ahead at the press until then); the
    robotguard punches (`bf-avatar-punch`). The jetpack guards dive kick at the foe ahead (the Jak 2
    hover guard's kick-attack); the hit lands when the dive reaches it (`bf-avatar-dive`). The spider
-   bites with Circle instead (`bf-avatar-bite`)."
+   bites with Circle instead (`bf-avatar-bite`).
+   Round 75 (the author's wish): standing, the guard's rifle butt and the robotguard's punch take the
+   whole body and the player stands still while they play (`bf-avatar-moves`: no sliding); walking or
+   running, they play on the upper body over the legs' clip (`melee-top?`, `bf-avatar-top-strike`),
+   the player moving on."
   (let* ((aim (new 'stack-no-clear 'vector))
          (foe (bf-avatar-aim (-> *target* root trans) (-> *bf* team) BF_FIRE_RANGE aim))
+         ;; walking or running: the left stick out of its dead zone (as `bf-stick-dir` reads it); Jak's
+         ;; speed alone was not 0 standing in the tests (round 75)
+         (moving? (and (-> self skel top-anim)
+                       (let* ((pad (-> *cpad-list* cpads 0))
+                              (sx (/ (- (the float (-> pad leftx)) 128.0) 127.0))
+                              (sy (/ (- 128.0 (the float (-> pad lefty))) 127.0))
+                              )
+                         (< 0.09 (+ (* sx sx) (* sy sy)))
+                         )
+                       )
+                  )
          )
+    (set! (-> self melee-top?) #f)
     (case (-> self class)
       ((BF_CLASS_BLUE_JETPACK BF_CLASS_RED_JETPACK)
        (when foe
@@ -2142,23 +3169,44 @@
          )
        )
       ((BF_CLASS_ROBOGUARD)
-       ;; its punch lands as its second clip starts (`bf-avatar-punch`)
+       ;; its punch lands as its second clip starts (`bf-avatar-punch`); on the move its wind-up on
+       ;; the upper body first (`bf-avatar-top-strike` plays the rest)
        (set! (-> self melee-step) 0)
+       (when moving?
+         (set! (-> self melee-top?) #t)
+         (set! (-> self top-step) 7)
+         (bf-avatar-top-play (-> *bf-punch-clips* 0) 0.0 -1.0 1.0 #f)
+         )
        )
       (else
-        (if (and foe (< (vector-vector-distance (-> foe root trans) (-> *target* root trans)) BF_MELEE_RANGE))
-            (bf-melee-hit foe BF_DMG_MELEE)
+        ;; a guard's rifle butt lands later, as it swings home (`bf-avatar-butt`, melee-step 1 until it
+        ;; does); any other class's blow at once on the nearest foe ahead within BF_MELEE_RANGE
+        (cond
+          ((bf-guard-class? (-> self class))
+           (set! (-> self melee-step) 1)
+           )
+          ((and foe (< (vector-vector-distance (-> foe root trans) (-> *target* root trans)) BF_MELEE_RANGE))
+           (bf-melee-hit foe BF_DMG_MELEE)
+           )
+          )
+        ;; the upper body's clip goes: standing, the rifle butt takes the whole body; on the move, the
+        ;; upper body alone, put away at its end
+        (when (bf-guard-class? (-> self class))
+          (bf-avatar-top-stop)
+          (when moving?
+            (set! (-> self melee-top?) #t)
+            (set! (-> self top-step) 9)
+            (bf-avatar-top-play (the-as int (-> (bf-class-art-of (-> self class)) melee)) 0.0 -1.0 1.0 #t)
             )
-        ;; the rifle butt is a whole-body clip: the upper body's goes
-        (if (bf-guard-class? (-> self class))
-            (bf-avatar-top-stop)
-            )
+          )
         )
       )
     (set-time! (-> self melee-time))
-    (set! (-> self melee-until) (+ (current-time) BF_MELEE_MAX))
-    ;; the attack's clip starts again from its first frame (`anim` -1 makes the code loop switch)
-    (set! (-> self anim) -1)
+    (when (not (-> self melee-top?))
+      (set! (-> self melee-until) (+ (current-time) BF_MELEE_MAX))
+      ;; the attack's clip starts again from its first frame (`anim` -1 makes the code loop switch)
+      (set! (-> self anim) -1)
+      )
     )
   (none)
   )
@@ -2227,15 +3275,12 @@
 
 (defmethod shield-post ((this bf-shield))
   "The stock post (its fade and transform), then a red aura (the stock one only turns red as it
-   heats up); Baron Praxis's is white, for Light Jak's barrier (round 44: the Light Jak shield's own
-   model is not loaded in Jak 2's city, battlefront-baron.gc `bf-baron-shield`)."
+   heats up). The robotguard's alone since round 78 (Baron Praxis's white barrier, rounds 44 to 77,
+   became his guard: battlefront-baron.gc `bf-baron-guard`)."
   (let ((ret (call-parent-method this))
         (heat (-> this heat-info current-heat-value))
         )
-    (if (= (-> *bf* class) BF_CLASS_BARON)
-        (set-vector! (-> this draw color-emissive) 0.3 0.3 0.33 1.0)
-        (set-vector! (-> this draw color-emissive) (+ 0.5 (* 0.5 heat)) 0.0 0.0 1.0)
-        )
+    (set-vector! (-> this draw color-emissive) (+ 0.5 (* 0.5 heat)) 0.0 0.0 1.0)
     ret
     )
   )
@@ -2262,7 +3307,6 @@
   (set! (-> avatar shield) (the-as handle #f))
   (set! (-> avatar shield?) #f)
   (set! (-> *bf* shield?) #f)
-  (set! (-> *bf* guard?) #f)
   (none)
   )
 
@@ -2277,8 +3321,7 @@
 (defbehavior bf-shield-raise! bf-avatar ()
   "The shield sphere (`bf-shield`, BF_SHIELD_SIZE) around Jak, 2.2 m up, when its art is loaded
    (CTYPESA): stored in the avatar (`shield`, `shield?`) and `*bf*` shield?, which stops every hit
-   (battlefront.gc target-attacked), for the robotguard; `*bf*` guard?, his armor behind it
-   (`bf-player-armor`), for Baron Praxis (round 62). Returns #t when raised."
+   (battlefront.gc target-attacked), for the robotguard. Returns #t when raised."
   (when (and (= (level-status? *level* 'ctypesa #f) 'active)
              (art-group-get-by-name *level* "skel-shield-sphere" (the-as (pointer level) #f))
              )
@@ -2304,12 +3347,9 @@
             )
           (set! (-> self shield) (ppointer->handle proc))
           (set! (-> self shield?) #t)
-          ;; the robotguard's stops every hit; Baron Praxis's barrier is his armor BF_ARMOR_BARON_GUARD
-          ;; (round 62, the author's wish: no hit went through it until then)
-          (if (= (-> *bf* class) BF_CLASS_BARON)
-              (set! (-> *bf* guard?) #t)
-              (set! (-> *bf* shield?) #t)
-              )
+          ;; it stops every hit (Baron Praxis's barrier, rounds 44 to 77, let them through his armor;
+          ;; his guard since round 78, battlefront-baron.gc `bf-baron-guard`)
+          (set! (-> *bf* shield?) #t)
           #t
           )
         )
@@ -2393,14 +3433,53 @@
   (none)
   )
 
+(defbehavior bf-avatar-barrel-yaw bf-avatar ((yaw float))
+  "The upper body's turn about the vertical toward the aim (`bf-avatar-aim-torso`): YAW, the stock
+   guard's, for a whole-body clip; for a foot guard's aim held on its upper body over its walk or
+   run (`top-anim` playing its shot clip at more than half weight, round 67), the turn that lays its
+   barrel (its weapon joint to its muzzle, nodes 13 and 14, on the last frame's bones) along the line
+   from its muzzle to the aim: the joint-mod's turn now (world space) plus the barrel's heading off
+   that line. The stock guard shoots side-on, its main joint turned, which the legs' clip sets there:
+   over a walk its rifle pointed some 60 degrees to the side, its shots leaving at 70 to 80 degrees
+   to the barrel (scenario 167)."
+  (let ((top (-> self skel top-anim))
+        (jm (-> self aim-jm))
+        )
+    (if (and top
+             jm
+             (bf-guard-class? (-> self class))
+             (< 0.5 (-> top interp))
+             (or (= (-> top frame-group)
+                    (-> self draw art-group data (the-as int (-> (bf-class-art-of (-> self class)) shoot)))
+                    )
+                 ;; its grenade's aim on the move too (round 68)
+                 (= (-> top frame-group) (-> self draw art-group data BF_CLIP_GRENADE))
+                 )
+             )
+        (let ((g (vector<-cspace! (new 'stack-no-clear 'vector) (-> self node-list data BF_GUARD_GUN_NODE)))
+              (m (vector<-cspace! (new 'stack-no-clear 'vector) (-> self node-list data (+ BF_GUARD_GUN_NODE 1))))
+              (f (vector-z-quaternion! (new 'stack-no-clear 'vector) (-> self root quat)))
+              (l (new 'stack-no-clear 'vector))
+              (turned (new 'stack-no-clear 'vector))
+              )
+          (vector-! g m g)
+          (vector-! l (-> self aim) m)
+          (vector-orient-by-quat! turned f (-> jm quat))
+          (+ (deg- (vector-y-angle turned) (vector-y-angle f)) (deg- (vector-y-angle l) (vector-y-angle g)))
+          )
+        yaw
+        )
+    )
+  )
+
 (defbehavior bf-avatar-aim-torso bf-avatar ()
   "Every class that shoots, every frame: while the weapon fires (and 0.3 s after), the upper body
    turns toward the aim point, so the shooting clip points the weapon where the crosshair is;
    otherwise it eases back. The stock guards' own aim, copied (guard.gc crimson-guard-method-259 and 260): a
    polar-look-at joint-mod on node 4 (swivelMe) turned in world space about the model's x and y
-   axes, 80 degrees at most each, from 2 m up and 0.5 m to the side (the gun's shoulder): at once
-   for 0.15 s from a shot, so the weapon points at the crosshair as it fires, else eased at 5 a
-   second. Does nothing without the joint-mod."
+   axes, 80 degrees at most each, from 2 m up and 0.5 m to the side (the gun's shoulder): fast (0.4
+   of the way a frame) for 0.15 s from a shot, so the weapon points at the crosshair as it fires,
+   else eased at 5 a second. Does nothing without the joint-mod."
   (let ((jm (-> self aim-jm)))
     (when jm
       (cond
@@ -2424,18 +3503,28 @@
            (vector-normalize! (vector-! want aim from) 1.0)
            (rot-zxy-from-vector! now-rot (vector-z-quaternion! (new 'stack-no-clear 'vector) (-> self root quat)))
            (rot-zxy-from-vector! want-rot want)
-           (let ((pitch (fmax -14563.556 (fmin 14563.556 (deg- (-> want-rot x) (-> now-rot x)))))
-                 (yaw (fmax -14563.556 (fmin 14563.556 (deg- (-> want-rot y) (-> now-rot y)))))
-                 (q (new 'stack-no-clear 'quaternion))
+           (let* ((pitch (fmax -14563.556 (fmin 14563.556 (deg- (-> want-rot x) (-> now-rot x)))))
+                  (stock (deg- (-> want-rot y) (-> now-rot y)))
+                  ;; round 67: on the move, the turn that lays the barrel on the aim's line
+                  (turn (bf-avatar-barrel-yaw stock))
+                  (barrel? (!= turn stock))
+                  (yaw (fmax -14563.556 (fmin 14563.556 turn)))
+                  (q (new 'stack-no-clear 'quaternion))
                  (qy (new 'stack-no-clear 'quaternion))
                  )
              (quaternion-vector-angle! q x-axis pitch)
              (quaternion-vector-angle! qy y-axis yaw)
              (quaternion*! q qy q)
-             ;; at a shot, at once: the shooting clip points the weapon at the crosshair as it fires
-             (quaternion-slerp! (-> jm quat) (-> jm quat) q (if (time-elapsed? (-> self fire-time) (seconds 0.15))
+             ;; at a shot, fast: the shooting clip points the weapon at the crosshair as it fires (at
+             ;; once until round 66: the upper body snapped round at a first shot); fast too while a
+             ;; foot guard raises its rifle for its first shot (round 67, `shot-at`) and while it lays
+             ;; its barrel on the line on the move, following its stride
+             (quaternion-slerp! (-> jm quat) (-> jm quat) q (if (and (time-elapsed? (-> self fire-time) (seconds 0.15))
+                                                                     (zero? (-> self shot-at))
+                                                                     (not barrel?)
+                                                                     )
                                                                 (fmin 1.0 (* 5.0 (seconds-per-frame)))
-                                                                1.0
+                                                                0.4
                                                                 )
                                 )
              )
@@ -2650,6 +3739,104 @@
   (none)
   )
 
+(defun bf-guard-flinch-note! ((from process))
+  "A hit taken by the player's foot guard (round 66, battlefront.gc target-attacked): its hit
+   reaction asked of its next frame (`flinch`, `bf-avatar-guard-steps`): 1 from ahead of the model,
+   2 from behind, told by FROM's place (the attacker; #f: ahead). Any other class: nothing."
+  (let ((av (the-as bf-avatar (handle->process (-> *bf* avatar)))))
+    (when (and av (bf-guard-class? (-> av class)))
+      (set! (-> av flinch) 1)
+      (when (and from (type? from process-drawable))
+        (let ((dir (vector-! (new 'stack-no-clear 'vector) (-> (the-as process-drawable from) root trans) (-> av root trans)))
+              (fwd (vector-z-quaternion! (new 'stack-no-clear 'vector) (-> av root quat)))
+              )
+          (if (< (+ (* (-> dir x) (-> fwd x)) (* (-> dir z) (-> fwd z))) 0.0)
+              (set! (-> av flinch) 2)
+              )
+          )
+        )
+      )
+    )
+  (none)
+  )
+
+(define-extern bf-avatar-landing? (function symbol))
+
+(defbehavior bf-avatar-guard-steps bf-avatar ((ground? symbol))
+  "A foot guard's transitions of round 66, each frame (`bf-avatar-moves`). Its kneel down and up
+   (`crouch-time`, `kneel-until`: their clips, `bf-avatar-pick-anim`). Its jump's landing: in the air
+   BF_AIR_LAND at least, then on the ground walking or standing (slower than 3 m/s: a run runs on),
+   its landing clip for BF_JUMP_LAND_TIME (`land-until`; none after a dodge or a roll, nor out of a
+   fall from the sky, which has its own). A hit taken (`flinch`, `bf-guard-flinch-note!`): its upper
+   body jolts, the stock guard's hit clip from ahead or from behind over its legs' clip, put away at
+   its end; not over a reload, a throw, a stab or a dodge, one every BF_HIT_GAP at most."
+  (when (!= (-> self crouch?) (-> self was-crouch?))
+    (if (-> self crouch?)
+        (set-time! (-> self crouch-time))
+        (set! (-> self kneel-until) (+ (current-time) BF_KNEEL_OUT_TIME))
+        )
+    (set! (-> self was-crouch?) (-> self crouch?))
+    )
+  (cond
+    ((not ground?)
+     (if (time-elapsed? (-> self ground-time) BF_AIR_LAND)
+         (set! (-> self aloft?) #t)
+         )
+     )
+    ((-> self aloft?)
+     (set! (-> self aloft?) #f)
+     (if (and *target*
+              (< (vector-xz-length (-> *target* control transv)) (meters 3))
+              (time-elapsed? (-> self dodge-time) (seconds 1))
+              (not (-> *bf* dropping?))
+              (not (bf-avatar-landing?))
+              )
+         (set! (-> self land-until) (+ (current-time) BF_JUMP_LAND_TIME))
+         )
+     )
+    )
+  (when (nonzero? (-> self flinch))
+    (when (and (zero? (-> self top-step))
+               (zero? (-> self throw-step))
+               (>= (current-time) (-> self stab-until))
+               (>= (current-time) (-> self dodge-until))
+               (time-elapsed? (-> self hurt-time) BF_HIT_GAP)
+               )
+      (set-time! (-> self hurt-time))
+      (set! (-> self hurt-until) (+ (current-time) BF_HIT_TIME))
+      (bf-avatar-top-play (if (= (-> self flinch) 2) BF_CLIP_HIT_BACK BF_CLIP_HIT_FRONT) 0.0 -1.0 BF_HIT_RATE #t)
+      )
+    (set! (-> self flinch) 0)
+    )
+  (none)
+  )
+
+(defbehavior bf-avatar-dark-ammo bf-avatar ()
+  "Every frame of the player's class model: dark ammo (a fallen jetpack guard's rockets or
+   robotguard's grenades, battlefront-h.gc `bf-queue-drop`) gives a jetpack BF_ROCKET_PICKUP rockets,
+   a robotguard or Ashelin as many grenades, Krew as many of his rockets from the sky (BF_KREW_ROCKETS
+   at most), BF_ROCKETS at most; Sig BF_SIG_GRENADE_PICKUP grenades, two volleys, BF_SIG_GRENADES at
+   most (round 72), and BF_SIG_POWER_PICKUP of his blast's gauge (`boost`, round 77: three pickups
+   fill it, nothing else does) (other classes waste it). Round 69: called for every class (inside
+   `bf-avatar-moves` until then, which the special characters skip: their pickup gave nothing)."
+  (when (< 0.0 (-> *game-info* gun-ammo BF_AMMO_DARK))
+    (set! (-> *game-info* gun-ammo BF_AMMO_DARK) 0.0)
+    (case (-> self class)
+      ((BF_CLASS_BLUE_JETPACK BF_CLASS_RED_JETPACK BF_CLASS_ROBOGUARD BF_CLASS_ASHELIN)
+       (set! (-> *bf* rockets) (min BF_ROCKETS (+ (-> *bf* rockets) BF_ROCKET_PICKUP)))
+       )
+      ((BF_CLASS_KREW)
+       (set! (-> *bf* rockets) (min BF_KREW_ROCKETS (+ (-> *bf* rockets) BF_ROCKET_PICKUP)))
+       )
+      ((BF_CLASS_SIG)
+       (set! (-> *bf* rockets) (min BF_SIG_GRENADES (+ (-> *bf* rockets) BF_SIG_GRENADE_PICKUP)))
+       (set! (-> self boost) (fmin 1.0 (+ (-> self boost) BF_SIG_POWER_PICKUP)))
+       )
+      )
+    )
+  (none)
+  )
+
 (defbehavior bf-avatar-moves bf-avatar ()
   "The class's moves, applied to Jak: jetpack flight and boost (R2), spider leap (X) and blue eco
    sprint (R2), robotguard ball (R2) and shield (Circle), guard weapon choice, crouch (L1), dodge
@@ -2743,9 +3930,21 @@
           (set! speed (* speed BF_BOOST_SPEED))
           ;; blue eco's arcs on it while it sprints (round 44)
           (bf-avatar-blue-glow)
+          ;; and Jak 1's crackle of blue eco held (round 73, the author's wish: target's sound while
+          ;; Jak holds blue eco, powerups.gc blue-eco-jak), a loop while it lasts
+          (when (bf-jak1-sounds?)
+            (if (zero? (-> self loop-id))
+                (set! (-> self loop-id) (new-sound-id))
+                )
+            (sound-play "bf-blue-jak" :id (-> self loop-id) :position (-> *target* control trans))
+            )
           )
          (else
            (set! (-> self boost) (fmin 1.0 (+ (-> self boost) refill)))
+           (when (nonzero? (-> self loop-id))
+             (sound-stop (-> self loop-id))
+             (set! (-> self loop-id) (new 'static 'sound-id))
+             )
            )
          )
        )
@@ -2785,27 +3984,26 @@
       (set! (-> *game-info* gun-ammo BF_AMMO_BLUE) 0.0)
       (set! (-> *bf* tazer-time) 0)
       )
-    ;; dark ammo (a fallen jetpack guard's rockets or robotguard's grenades, battlefront-h.gc
-    ;; `bf-queue-drop`) gives a jetpack BF_ROCKET_PICKUP rockets, a robotguard as many grenades,
-    ;; BF_ROCKETS at most (other classes waste it)
-    (when (< 0.0 (-> *game-info* gun-ammo BF_AMMO_DARK))
-      (set! (-> *game-info* gun-ammo BF_AMMO_DARK) 0.0)
-      (if (or (= (-> self class) BF_CLASS_BLUE_JETPACK) (= (-> self class) BF_CLASS_RED_JETPACK)
-              (= (-> self class) BF_CLASS_ROBOGUARD) (= (-> self class) BF_CLASS_ASHELIN)
-              )
-          (set! (-> *bf* rockets) (min BF_ROCKETS (+ (-> *bf* rockets) BF_ROCKET_PICKUP)))
-          )
-      )
     ;; the class's health cap: a health pickup adds to Jak's own, whose maximum is the class's full health
     ;; (`bf-class-health`)
     (if (bf-fighting?)
         (set! (-> *target* fact health) (fmin (-> *target* fact health) (bf-class-health (-> self class))))
+        )
+    ;; round 75: a close attack on the move, on the upper body (`bf-avatar-top-strike`)
+    (if (or (bf-guard-class? (-> self class)) (= (-> self class) BF_CLASS_ROBOGUARD))
+        (bf-avatar-top-strike)
+        )
+    ;; round 78: a guard's rifle butt lands as it swings home (battlefront-baron.gc `bf-avatar-butt`)
+    (if (bf-guard-class? (-> self class))
+        (bf-avatar-butt)
         )
     (when (bf-guard-class? (-> self class))
       (bf-avatar-dodge ground?)
       (if (-> self crouch?)
           (set! speed BF_CROUCH_SPEED)
           )
+      ;; round 66: its kneel's clips, its jump's landing, its hit's jolt
+      (bf-avatar-guard-steps ground?)
       (bf-avatar-pick-weapon)
       (bf-avatar-gun-look)
       (bf-avatar-top-update)
@@ -2835,6 +4033,13 @@
       (bf-avatar-still!)
       (set! (-> self shoot-until) (+ (current-time) (seconds 0.1)))
       )
+    ;; round 75: a guard's rifle butt or the robotguard's punch on its whole body (struck standing):
+    ;; the player stands still while it plays, no sliding (the author's report)
+    (if (and (< (current-time) (-> self melee-until))
+             (or (bf-guard-class? (-> self class)) (= (-> self class) BF_CLASS_ROBOGUARD))
+             )
+        (bf-avatar-still!)
+        )
     ;; speed of the class (Jak's surfaces read it every frame), and a guard's higher jump
     (set! (-> *setting-control* user-default speed-mult) speed)
     (bf-jump-set! (bf-guard-class? (-> self class)))
@@ -2846,7 +4051,9 @@
     (bf-avatar-reload-key)
     (cond
       ((or (-> self rolling?) (< (current-time) (-> self dodge-until)))
-       ;; no attack as a ball or in a roll; the robotguard fires behind its shield
+       ;; no attack as a ball or in a roll (a shot waiting for the raised rifle dropped); the
+       ;; robotguard fires behind its shield
+       (set! (-> self shot-at) 0)
        0
        )
       ((and (bf-guard-class? (-> self class)) (= (-> *bf* weapon) BF_WEAPON_TAZER))
@@ -2871,6 +4078,22 @@
            (bf-avatar-bite)
            )
        )
+      ;; a foot guard's first shot, its rifle raised (round 67, `bf-avatar-fire`): it leaves now,
+      ;; R1 let go or not, unless a reload began meanwhile
+      ((nonzero? (-> self shot-at))
+       ;; round 68: and its body turned to the aim, its barrel along the line (`bf-avatar-barrel-off`),
+       ;; BF_FACE_WAIT at most
+       (when (and (>= (current-time) (-> self shot-at))
+                  (or (< (bf-avatar-barrel-off) BF_AIM_TOLERANCE)
+                      (time-elapsed? (-> self shot-at) BF_FACE_WAIT)
+                      )
+                  )
+         (set! (-> self shot-at) 0)
+         (if (not (bf-avatar-reloading?))
+             (bf-avatar-fire)
+             )
+         )
+       )
       ((and (cpad-hold? 0 r1)
             (not (bf-avatar-reloading?))
             ;; the grenade launcher has its own delay: picked right after a rifle shot, it fired
@@ -2891,9 +4114,10 @@
                (!= (-> self class) BF_CLASS_BLUE_JETPACK)
                (!= (-> self class) BF_CLASS_RED_JETPACK)
                (cpad-pressed? 0 square)
-               ;; one close attack at a time: the previous one's clip has ended, and a dive kick has
-               ;; hit or missed
+               ;; one close attack at a time: the previous one's clip has ended (on the upper body too,
+               ;; round 75), and a dive kick has hit or missed
                (>= (current-time) (-> self melee-until))
+               (< (-> self top-step) 7)
                (>= (current-time) (-> self dive-until))
                (>= (current-time) (-> self dodge-until))
                (time-elapsed? (-> self melee-time) (bf-melee-delay (-> self class)))
@@ -2950,6 +4174,7 @@
   )
 
 (defconstant BF_DIE_SPARKS 10) ;; sparks a frame while the class model dissolves (3 until round 27: none seen; 8 in round 28)
+(defconstant BF_DIE_FIZZ 9)    ;; `die-step` of a class model dissolving (`bf-avatar-fizz-start!`)
 
 (defbehavior bf-avatar-sparks bf-avatar ()
   "The purple sparks of the game's death-default effect (merc-death.gc part 53, which the merc
@@ -2973,19 +4198,44 @@
   (none)
   )
 
+(defbehavior bf-avatar-fizz-start! bf-avatar ()
+  "Its death clip over: the model starts to dissolve (`bf-avatar-fizz-out`), with the game's
+   enemy-fizz; `die-step` BF_DIE_FIZZ, `die-time` now."
+  (sound-play "enemy-fizz")
+  (set! (-> self die-step) BF_DIE_FIZZ)
+  (set! (-> self die-time) (-> self clock frame-counter))
+  (none)
+  )
+
+(defbehavior bf-avatar-fizz-out bf-avatar ((t time-frame))
+  "The dissolve, T into it (`bf-avatar-fizz-start!`): sparks for a second, the body hidden then
+   (0.6 s until round 27: it went at once, the author saw no sparks), the model gone once they fade
+   (2 s)."
+  (if (< t (seconds 1))
+      (bf-avatar-sparks)
+      (logior! (-> self draw status) (draw-control-status no-draw))
+      )
+  (if (< (seconds 2) t)
+      (deactivate self)
+      )
+  (none)
+  )
+
 (defbehavior bf-avatar-dying bf-avatar ()
   "The player's class model dies (`bf-avatar-die`), a frame: a guard plays its death clip
    (BF_CLIP_DIE, with the guards' fall, crimson-fall: no guard death cry is in the banks), then
-   dissolves in purple sparks (`bf-avatar-sparks`,
-   the game's enemy-fizz); the robotguard explodes at once; a jetpack guard dissolves, then
-   explodes; the spider explodes with its death cry. Then the model goes (deactivate)."
+   dissolves in purple sparks (`bf-avatar-fizz-out`, the game's enemy-fizz); the special characters
+   (the Baron, Krew, Sig, Ashelin) the same after their own death clips (round 73, the author's
+   wish; their last pose held 4 s until then); the robotguard explodes at once; a jetpack guard
+   dissolves, then explodes; the spider explodes with its death cry. Then the model goes
+   (deactivate)."
   (let ((t (- (-> self clock frame-counter) (-> self die-time)))
         (class (-> self class))
         )
     (cond
       ((= class BF_CLASS_BARON)
-       ;; the Baron falls (his death clip, once, held: his sword thrown up comes down planted in
-       ;; him, scripts/battlefront/make_baron_clips.py, round 45), his shield closed, then goes
+       ;; the Baron falls (his death clip, once: his sword thrown up comes down planted in him,
+       ;; scripts/battlefront/make_baron_clips.py, round 45), his shield closed, then dissolves
        (case (-> self die-step)
          ((0)
           (if (-> self shield?)
@@ -2995,16 +4245,20 @@
           (ja :group! (-> self draw art-group data BF_BARON_CLIP_DEATH) :num! min)
           (set! (-> self die-step) 1)
           )
+         ((1)
+          ;; faster than made (round 79, BF_BARON_DEATH_RATE)
+          (ja :num! (seek! max BF_BARON_DEATH_RATE))
+          (if (ja-done? 0)
+              (bf-avatar-fizz-start!)
+              )
+          )
          (else
-           (ja :num! (seek!))
-           (if (< (seconds 4.5) t)
-               (deactivate self)
-               )
+           (bf-avatar-fizz-out t)
            )
          )
        )
       ((= class BF_CLASS_KREW)
-       ;; Krew's chair spins, then falls (his own death clips, Jak 2's), then he goes (round 64)
+       ;; Krew's chair spins, then falls (his own death clips, Jak 2's), then he dissolves (round 64)
        (case (-> self die-step)
          ((0)
           (ja-channel-push! 1 (seconds 0.1))
@@ -3018,27 +4272,53 @@
             (set! (-> self die-step) 2)
             )
           )
+         ((2)
+          (ja :num! (seek!))
+          (if (ja-done? 0)
+              (bf-avatar-fizz-start!)
+              )
+          )
          (else
-           (ja :num! (seek!))
-           (if (< (seconds 4.5) t)
-               (deactivate self)
-               )
+           (bf-avatar-fizz-out t)
+           )
+         )
+       )
+      ((= class BF_CLASS_SIG)
+       ;; Sig falls (his own death clip, Jak 2's, once at half its pace), then dissolves (round 70)
+       (case (-> self die-step)
+         ((0)
+          (bf-avatar-top-stop)
+          (ja-channel-push! 1 (seconds 0.1))
+          (ja :group! (-> self draw art-group data 14) :num! min)
+          (set! (-> self die-step) 1)
+          )
+         ((1)
+          (ja :num! (seek! max 0.5))
+          (if (ja-done? 0)
+              (bf-avatar-fizz-start!)
+              )
+          )
+         (else
+           (bf-avatar-fizz-out t)
            )
          )
        )
       ((= class BF_CLASS_ASHELIN)
-       ;; Ashelin falls (her own death clip, once, held), then goes (round 53)
+       ;; Ashelin falls (her own death clip, once), then dissolves (round 53)
        (case (-> self die-step)
          ((0)
           (ja-channel-push! 1 (seconds 0.1))
           (ja :group! (-> self draw art-group data BF_ASHELIN_CLIP_DEATH) :num! min)
           (set! (-> self die-step) 1)
           )
+         ((1)
+          (ja :num! (seek!))
+          (if (ja-done? 0)
+              (bf-avatar-fizz-start!)
+              )
+          )
          (else
-           (ja :num! (seek!))
-           (if (< (seconds 4) t)
-               (deactivate self)
-               )
+           (bf-avatar-fizz-out t)
            )
          )
        )
@@ -3060,15 +4340,7 @@
             )
           )
          (else
-           ;; the dissolve: sparks for a second, the body hidden then (0.6 s until round 27: it
-           ;; went at once, the author saw no sparks), the model gone once they fade
-           (if (< t (seconds 1))
-               (bf-avatar-sparks)
-               (logior! (-> self draw status) (draw-control-status no-draw))
-               )
-           (if (< (seconds 2) t)
-               (deactivate self)
-               )
+           (bf-avatar-fizz-out t)
            )
          )
        )
@@ -3184,10 +4456,22 @@
    for the others, `turn`, the model turned toward its walk by BF_TURN_MAX at most, and `back?` when
    it walks backward, its clip reversed (`bf-avatar-loop-rate`), turned toward the walk's opposite.
    A roll faces its own way (`roll-yaw`), a dodge ahead. `turn` eases toward its aim at
-   360 degrees a second, so a change of direction does not snap. Returns nothing."
-  (let ((want 0.0))
+   360 degrees a second, so a change of direction does not snap.
+   Round 68 (the author's wish, \"as Jak\"): a foot guard that is not firing faces where it runs,
+   `turn` its whole heading off the camera's (no backward walk), and pushed the other way at a run it
+   turns about in BF_PIVOT_TIME (`pivot-until`). Firing (its aim up), it faces its aim as before
+   (`bf-avatar-place`), walking backward when it goes away from it. Returns nothing."
+  (let ((want 0.0)
+        (rate BF_TURN_RATE)
+        )
     (set! (-> self side) 0)
     (set! (-> self back?) #f)
+    ;; round 68: a foot guard standing, not firing, keeps facing where it last went (as Jak), whatever
+    ;; the camera does: its turn off the camera's heading follows its body's heading
+    (when (and (bf-guard-class? (-> self class)) (-> self face-set?))
+      (set! want (deg- (-> self face-yaw) (-> *bf* view-yaw)))
+      (set! (-> self turn) want)
+      )
     (when *target*
       (let* ((v (-> *target* control transv))
              (speed (sqrtf (+ (* (-> v x) (-> v x)) (* (-> v z) (-> v z)))))
@@ -3208,6 +4492,29 @@
                                       )
                      )
                )
+              ((and (bf-guard-class? (-> self class))
+                    (>= (current-time) (-> self shoot-until))
+                    (>= (current-time) (-> self aim-until))
+                    )
+               ;; round 68: a foot guard not firing faces where it runs, its about-turn at a run; where
+               ;; the stick points while it is pushed (Jak's own run still goes the old way while he
+               ;; slows down: the turn began 0.3 s late, scenario 173)
+               (let ((s (bf-stick-dir (new 'stack-no-clear 'vector))))
+                 (if (< 0.3 (vector-length s))
+                     (set! want (atan (- (vector-dot s right)) (vector-dot s fwd)))
+                     (set! want (atan (- vs) vf))
+                     )
+                 )
+               (when (and (>= (current-time) (-> self pivot-until))
+                          (< BF_PIVOT_SPEED speed)
+                          (< BF_PIVOT_FROM (fabs (deg-diff (-> self turn) want)))
+                          )
+                 (set! (-> self pivot-until) (+ (current-time) BF_PIVOT_TIME))
+                 )
+               (if (< (current-time) (-> self pivot-until))
+                   (set! rate (/ (degrees 180) (* (the float BF_PIVOT_TIME) (/ 1.0 300.0))))
+                   )
+               )
               (else
                 ;; the walk's heading off the camera's, positive to its left (a heading grows from +z
                 ;; toward +x, the screen's left: `bf-view-right`)
@@ -3224,7 +4531,11 @@
           )
         )
       )
-    (set! (-> self turn) (seek (-> self turn) want (* (degrees 360) (seconds-per-frame))))
+    ;; a foot guard's turn can go all the way round (round 68): the shorter way, kept within half a turn
+    (if (bf-guard-class? (-> self class))
+        (set! (-> self turn) (deg-seek (-> self turn) want (* rate (seconds-per-frame))))
+        (set! (-> self turn) (seek (-> self turn) want (* (degrees 360) (seconds-per-frame))))
+        )
     )
   (none)
   )
@@ -3240,6 +4551,13 @@
 (defconstant BF_CAM_ZOOM_MAX 1.8)
 (defconstant BF_CAM_ZOOM_RATE 1.0) ;; zoom a second, the stick pushed all the way
 (define *bf-cam-zoom* 1.0)
+;; Round 70 (the author's wish: the camera draws back during the Baron's plant, then comes back): a
+;; move sets `*bf-cam-pull-until*` each frame it runs; the camera's distance goes to BF_CAM_PULL times
+;; meanwhile and back to 1 after it, BF_CAM_PULL_RATE a second (`*bf-cam-pull*`)
+(defconstant BF_CAM_PULL 1.4)
+(defconstant BF_CAM_PULL_RATE 2.0)
+(define *bf-cam-pull* 1.0)
+(define *bf-cam-pull-until* (the-as time-frame 0))
 ;; #t once the right stick zoomed while L3 was held: its release does not toggle the map
 ;; (battlefront.gc `bf-l3-tapped?`). Never set since round 49: R3 zooms
 (define *bf-l3-zoomed?* #f)
@@ -3328,21 +4646,30 @@
            (av (the-as bf-avatar (handle->process (-> *bf* avatar))))
            (dying? (and av (-> av dying?)))
            ;; the spider's blast (round 39, the author's wish): from its press, the camera pulls back
-           ;; to BF_NOVA_CAM_DIST in BF_NOVA_CAM_TIME, looking down at the cloud (k 0 to 1)
-           (nova? (and av (-> av nova?)))
-           (k (if nova?
+           ;; to BF_NOVA_CAM_DIST in BF_NOVA_CAM_TIME, looking down at the cloud (k 0 to 1). The
+           ;; Oracle's blast (round 73, `bf-nuke-on?`) the same way, farther (BF_NUKE_CAM_*)
+           (nuke? (bf-nuke-on?))
+           (nova? (or nuke? (and av (-> av nova?))))
+           (k (cond
+                (nuke?
+                 (let ((u (fmin 1.0 (/ (the float (- (-> *display* game-clock frame-counter) (-> *bf-nuke* from))) (the float BF_NUKE_CAM_TIME)))))
+                   (* u u (- 3.0 (* 2.0 u)))
+                   )
+                 )
+                (nova?
                   (let ((u (fmin 1.0 (/ (the float (- (-> av clock frame-counter) (-> av nova-from))) (the float BF_NOVA_CAM_TIME)))))
                     ;; from a stop to a stop
                     (* u u (- 3.0 (* 2.0 u)))
                     )
-                  0.0
                   )
+                (else 0.0)
+                )
               )
            (yaw (-> *bf* view-yaw))
            ;; the class model dying: the camera looks down at it, centered (round 28: kept over the
            ;; shoulder and level, it framed the body at the bottom left, under the HUD)
            (pitch (cond
-                    (nova? (lerp (-> *bf* view-pitch) BF_NOVA_CAM_PITCH k))
+                    (nova? (lerp (-> *bf* view-pitch) (if nuke? BF_NUKE_CAM_PITCH BF_NOVA_CAM_PITCH) k))
                     (dying? BF_DEATH_PITCH)
                     (else (-> *bf* view-pitch))
                     )
@@ -3355,9 +4682,9 @@
            )
       (cond
         (nova?
-         ;; the cloud's middle, 10 m over the blast at the end
-         (vector-copy! pivot (-> av nova-pos))
-         (+! (-> pivot y) (lerp (meters 1.6) (meters 10) k))
+         ;; the cloud's middle, 10 m over the blast at the end (the Oracle's BF_NUKE_CAM_HEIGHT)
+         (vector-copy! pivot (if nuke? (-> *bf-nuke* pos) (-> av nova-pos)))
+         (+! (-> pivot y) (lerp (meters 1.6) (if nuke? BF_NUKE_CAM_HEIGHT (meters 10)) k))
          )
         (dying?
          (set! (-> pivot y) (+ (-> *target* control trans y) (meters 0.6)))
@@ -3367,8 +4694,13 @@
       (forward-down->inv-matrix mat fwd (new 'static 'vector :y -1.0 :w 1.0))
       ;; Krew (round 64): his chair is as wide as he is tall (4.8 m): the camera farther and further
       ;; over his right, which the guards' factors left behind his back
-      (let ((dist (* *bf-cam-zoom* (fmax (meters 5.5) (* (if (= (-> *bf* class) BF_CLASS_KREW) 2.0 1.6) (meters 1) (-> art height))))))
-        (vector+float*! want pivot fwd (- (lerp dist BF_NOVA_CAM_DIST k)))
+      ;; drawn back during a big move (round 70, `*bf-cam-pull-until*`)
+      (set! *bf-cam-pull* (seek *bf-cam-pull* (if (< (current-time) *bf-cam-pull-until*) BF_CAM_PULL 1.0)
+                                (* BF_CAM_PULL_RATE (seconds-per-frame))
+                                )
+            )
+      (let ((dist (* *bf-cam-zoom* *bf-cam-pull* (fmax (meters 5.5) (* (if (= (-> *bf* class) BF_CLASS_KREW) 2.0 1.6) (meters 1) (-> art height))))))
+        (vector+float*! want pivot fwd (- (lerp dist (if nuke? BF_NUKE_CAM_DIST BF_NOVA_CAM_DIST) k)))
         )
       ;; rvec points to the screen's left (`bf-view-right`): the camera goes the other way
       (if (not dying?)
@@ -3469,12 +4801,12 @@
 
 (defun bf-class-fall-clip ((class int))
   "Clip of CLASS's model falling from the sky after a respawn (battlefront.gc `bf-sky-drop!`): the
-   guards' jump-high, the robotguard's ball, the spider's attack jump; -1 for a jetpack, which flies
-   down on its hover clips."
+   guards' jump-high, the robotguard's ball, the spider's jump wind-up (round 75); -1 for a jetpack, which
+   flies down on its hover clips."
   (case class
     ((BF_CLASS_BLUE_GUARD BF_CLASS_RED_GUARD) BF_CLIP_ROLL)
     ((BF_CLASS_ROBOGUARD) 13)
-    ((BF_CLASS_SPYDROID) 6)
+    ((BF_CLASS_SPYDROID) 8)
     (else -1)
     )
   )
@@ -3488,6 +4820,53 @@
     ((BF_CLASS_ROBOGUARD) 14)
     ((BF_CLASS_SPYDROID) 7)
     (else -1)
+    )
+  )
+
+(defun bf-guard-stride? ((class int) (anim int))
+  "#t for a foot guard class's walk or run (round 66): one step each, both clips 17 frames long."
+  (let ((art (bf-class-art-of class)))
+    (or (= anim (-> art walk)) (= anim (-> art run)))
+    )
+  )
+
+(defun bf-guard-blend ((class int) (from int) (to int))
+  "How long CLASS's clip FROM blends into TO (round 66): a foot guard's idle, walk and run into each
+   other, and out of its jump or its landing into them, BF_LOCO_BLEND; its rifle held up (its shot
+   clip) back into its idle BF_AIM_DROP, up out of anything BF_AIM_RAISE; Ashelin out of her hit
+   BF_ASH_HIT_BLEND (round 70, the author's report: no move from it into her idle, walk or run), out
+   of her kick 0.05 s and out of her punch 0.15 s (round 79: Jak's, target-anim.gc); any other change
+   0.1 s, as for every class before."
+  (let ((art (bf-class-art-of class)))
+    (cond
+      ((or (and (= class BF_CLASS_ASHELIN) (= from BF_ASHELIN_CLIP_HIT)) (and (= class BF_CLASS_SIG) (= from 13)))
+       BF_ASH_HIT_BLEND
+       )
+      ;; Ashelin out of her kick and her punch at Jak's pace (round 79, target-anim.gc)
+      ((and (= class BF_CLASS_ASHELIN) (= from BF_ASHELIN_CLIP_KICK))
+       (seconds 0.05)
+       )
+      ((and (= class BF_CLASS_ASHELIN) (= from BF_ASHELIN_CLIP_PUNCH))
+       (seconds 0.15)
+       )
+      ((not (bf-guard-class? class))
+       (seconds 0.1)
+       )
+      ((and (or (= from (-> art idle)) (= from (-> art jump)) (= from (bf-class-land-clip class)) (bf-guard-stride? class from))
+            (or (= to (-> art idle)) (bf-guard-stride? class to))
+            )
+       BF_LOCO_BLEND
+       )
+      ((and (= from (the-as int (-> art shoot))) (= to (-> art idle)))
+       BF_AIM_DROP
+       )
+      ((= to (the-as int (-> art shoot)))
+       BF_AIM_RAISE
+       )
+      (else
+        (seconds 0.1)
+        )
+      )
     )
   )
 
@@ -3540,9 +4919,21 @@
        ;; a guard's tazer strike: the stock guard's stab, its clip now (`bf-avatar-tazer`)
        (-> self stab-clip)
        )
+      ;; a foot guard's landing from a jump, walking or standing (round 66, `bf-avatar-guard-steps`):
+      ;; the stock guard's (its notice clip from frame 9, as out of a fall from the sky)
+      ((and (bf-guard-class? (-> self class)) (< (current-time) (-> self land-until)))
+       (bf-class-land-clip (-> self class))
+       )
       ((-> self crouch?)
-       ;; a guard kneeling (L1): the stock guard's kneeling shot
-       BF_CLIP_KNEEL
+       ;; a guard kneeling (L1): the stock guard's kneel down (round 66), then its kneeling shot
+       (if (time-elapsed? (-> self crouch-time) BF_KNEEL_IN_TIME)
+           BF_CLIP_KNEEL
+           BF_CLIP_KNEEL_IN
+           )
+       )
+      ;; its kneel's end, standing up (round 66), unless it walks off
+      ((and (bf-guard-class? (-> self class)) (< (current-time) (-> self kneel-until)) (< speed (meters 0.8)))
+       BF_CLIP_KNEEL_OUT
        )
       ((and (>= (-> art melee) 0) (< (current-time) (-> self melee-until)))
        (bf-avatar-melee-clip)
@@ -3575,8 +4966,18 @@
       ((and (< (current-time) (-> self shoot-until)) (not (bf-guard-class? (-> self class))))
        (bf-avatar-shoot-clip)
        )
-      ;; airborne: the jump clip; the spider's is its attack leap, which a sprint's bumps played
-      ;; (they leave the ground for a few frames): only once it has been off the ground BF_SPIDER_AIR
+      ;; a foot guard's rifle held up standing after its last shot (round 66, `aim-until`): its shot
+      ;; clip, held at its end
+      ((and (bf-guard-class? (-> self class))
+            (= (-> self anim) (the-as int (-> art shoot)))
+            (< (current-time) (-> self aim-until))
+            (< speed (meters 0.8))
+            (not (bf-target-airborne?))
+            )
+       (the-as int (-> art shoot))
+       )
+      ;; airborne: the jump clip; the spider's, its crouch, only once it has been off the ground
+      ;; BF_SPIDER_AIR (a sprint's bumps leave the ground for a few frames)
       ((and (bf-target-airborne?)
             (or (!= (-> self class) BF_CLASS_SPYDROID) (time-elapsed? (-> self ground-time) BF_SPIDER_AIR))
             )
@@ -3656,6 +5057,27 @@
          (+! (-> av root trans x) (- (-> c x)))
          (+! (-> av root trans y) (- mid (-> c y)))
          (+! (-> av root trans z) (- (-> c z)))
+         )
+       )
+      ((bf-guard-class? (-> av class))
+       ;; round 68 (the author's wish): a foot guard's body turns toward its heading (its aim while it
+       ;; fires, else where it runs, `bf-avatar-motion`) at BF_FACE_RATE, no longer at once: turned
+       ;; from facing the camera to its aim behind it, it swung round in one frame. Once a frame (this
+       ;; runs twice: `bf-avatar-cam-post`)
+       (let ((want (if (and (< (current-time) (-> av shoot-until)) (< (meters 1) (vector-length dir)))
+                       (vector-y-angle dir)
+                       (+ (-> *bf* view-yaw) (-> av turn))
+                       )
+                   )
+             (dt (fmin 0.1 (* (the float (- (current-time) (-> av face-time))) (/ 1.0 300.0))))
+             )
+         (if (-> av face-set?)
+             (set! (-> av face-yaw) (deg-seek (-> av face-yaw) want (* BF_FACE_RATE dt)))
+             (set! (-> av face-yaw) want)
+             )
+         (set! (-> av face-set?) #t)
+         (set! (-> av face-time) (current-time))
+         (quaternion-axis-angle! (-> av root quat) 0.0 1.0 0.0 (-> av face-yaw))
          )
        )
       ((and (< (current-time) (-> av shoot-until)) (< (meters 1) (vector-length dir)))
@@ -3750,6 +5172,13 @@
   (if (-> this aim-jm)
       (&+! (-> this aim-jm) offset)
       )
+  ;; Ashelin's two limbs (round 78)
+  (if (-> this arm-jm)
+      (&+! (-> this arm-jm) offset)
+      )
+  (if (-> this leg-jm)
+      (&+! (-> this leg-jm) offset)
+      )
   (call-parent-method this offset)
   )
 
@@ -3763,6 +5192,9 @@
       )
   (if (nonzero? (-> this thrust-id))
       (sound-stop (-> this thrust-id))
+      )
+  (if (nonzero? (-> this loop-id))
+      (sound-stop (-> this loop-id))
       )
   (bf-shield-close this)
   (bf-cam-rig-kill)
@@ -3874,6 +5306,7 @@
 (defstate idle (bf-avatar)
   :virtual #t
   :trans (behavior ()
+    (bf-avatar-dark-ammo)
     (cond
       ((= (-> self class) BF_CLASS_BARON)
        ;; the Baron's own controls (battlefront-baron.gc)
@@ -3891,6 +5324,12 @@
        ;; Krew's own controls (battlefront-krew.gc, round 64)
        (if *target*
            (bf-krew-update)
+           )
+       )
+      ((= (-> self class) BF_CLASS_SIG)
+       ;; Sig's own controls (battlefront-sig.gc, round 70)
+       (if *target*
+           (bf-sig-update)
            )
        )
       (else
@@ -3917,6 +5356,7 @@
                     ((BF_CLASS_BARON) (bf-baron-pick-anim))
                     ((BF_CLASS_ASHELIN) (bf-ashelin-pick-anim))
                     ((BF_CLASS_KREW) (bf-krew-pick-anim))
+                    ((BF_CLASS_SIG) (bf-sig-pick-anim))
                     (else (bf-avatar-pick-anim))
                     )
                   )
@@ -3926,6 +5366,18 @@
         ;; ones, would fill the joint-control's 6 (seen in game: "could not do (ja-channel-push!
         ;; 1)"), and switching at once popped the pose (2 of 14 changes in a guard run). It waits
         ;; 0.3 s at most, then switches at once.
+        ;; a foot guard turning round between walking ahead and walking back (round 66: the same
+        ;; clip reversed, `bf-avatar-motion`): the reversed one blends in as a new clip would
+        (when (and (bf-guard-class? (-> self class)) (!= (-> self back?) (-> self was-back?)))
+          (set! (-> self was-back?) (-> self back?))
+          (when (and (= want (-> self anim)) (bf-guard-stride? (-> self class) want) (< (-> self skel active-channels) 3))
+            (let ((beat (ja-frame-num 0)))
+              (ja-channel-push! 1 BF_LOCO_BLEND)
+              (ja :group! (-> self draw art-group data want) :num! min)
+              (ja :frame-num beat)
+              )
+            )
+          )
         (cond
           ((= want (-> self anim))
            (set! (-> self anim-wait) 0)
@@ -3938,32 +5390,53 @@
                )
            )
           (else
-            ;; a guard's run's stop (round 64): its idle over BF_STOP_BLEND, its lean
-            (let ((stop? (and (bf-guard-class? (-> self class))
-                              (= want (-> (bf-class-art-of (-> self class)) idle))
-                              (or (= (-> self anim) (-> (bf-class-art-of (-> self class)) run))
-                                  (= (-> self anim) (-> (bf-class-art-of (-> self class)) walk))
-                                  )
-                              (not (time-elapsed? (-> self run-time) BF_STOP_RECENT))
-                              )
-                         )
+            ;; Krew's idle and glides share their float's beat (round 65, battlefront-krew.gc
+            ;; `bf-krew-float?`), a foot guard's walk and run their step (round 66, `bf-guard-stride?`):
+            ;; the new one from the same frame
+            (let ((beat (if (or (and (= (-> self class) BF_CLASS_KREW) (bf-krew-float? (-> self anim)) (bf-krew-float? want))
+                                (and (bf-guard-class? (-> self class))
+                                     (bf-guard-stride? (-> self class) (-> self anim))
+                                     (bf-guard-stride? (-> self class) want)
+                                     )
+                                )
+                            (ja-frame-num 0)
+                            -1.0
+                            )
+                        )
                   )
-              (if stop?
-                  (set-time! (-> self stop-time))
+              ;; a guard's run's stop (round 64): its idle over BF_STOP_BLEND, its lean
+              (let ((stop? (and (bf-guard-class? (-> self class))
+                                (= want (-> (bf-class-art-of (-> self class)) idle))
+                                (or (= (-> self anim) (-> (bf-class-art-of (-> self class)) run))
+                                    (= (-> self anim) (-> (bf-class-art-of (-> self class)) walk))
+                                    )
+                                (not (time-elapsed? (-> self run-time) BF_STOP_RECENT))
+                                )
+                           )
+                    )
+                (if stop?
+                    (set-time! (-> self stop-time))
+                    )
+                (if (< (-> self skel active-channels) 3)
+                    (ja-channel-push! 1 (if stop? BF_STOP_BLEND (bf-guard-blend (-> self class) (-> self anim) want)))
+                    (ja-channel-set! 1)
+                    )
+                )
+              (set! (-> self anim) want)
+              (set-time! (-> self anim-time))
+              (set! (-> self anim-wait) 0)
+              (ja :group! (-> self draw art-group data want) :num! min)
+              (if (<= 0.0 beat)
+                  (ja :frame-num beat)
                   )
-              (if (< (-> self skel active-channels) 3)
-                  (ja-channel-push! 1 (if stop? BF_STOP_BLEND (seconds 0.1)))
-                  (ja-channel-set! 1)
+              ;; a guard lands as the stock guard does: its notice clip from frame 9
+              (if (and (bf-guard-class? (-> self class))
+                       (= want (bf-class-land-clip (-> self class)))
+                       (or (bf-avatar-landing?) (< (current-time) (-> self land-until)))
+                       )
+                  (ja :frame-num (ja-aframe 9.0 0))
                   )
               )
-            (set! (-> self anim) want)
-            (set-time! (-> self anim-time))
-            (set! (-> self anim-wait) 0)
-            (ja :group! (-> self draw art-group data want) :num! min)
-            ;; a guard lands as the stock guard does: its notice clip from frame 9
-            (if (and (bf-guard-class? (-> self class)) (= want (bf-class-land-clip (-> self class))) (bf-avatar-landing?))
-                (ja :frame-num (ja-aframe 9.0 0))
-                )
             )
           )
         )
@@ -3981,6 +5454,10 @@
         ((= (-> self class) BF_CLASS_KREW)
          ;; Krew's (battlefront-krew.gc, round 64)
          (bf-krew-play)
+         )
+        ((= (-> self class) BF_CLASS_SIG)
+         ;; Sig's (battlefront-sig.gc, round 70)
+         (bf-sig-play)
          )
         ((and (< (current-time) (-> self melee-until)) (= (-> self anim) (bf-avatar-melee-clip)))
          (ja :num! (seek!))
@@ -4033,6 +5510,11 @@
          )
         ((or (and (bf-avatar-landing?) (= (-> self anim) (bf-class-land-clip (-> self class))))
              (and (-> *bf* dropping?) (= (-> self anim) (bf-class-fall-clip (-> self class))) (!= (-> self class) BF_CLASS_ROBOGUARD))
+             ;; a foot guard's landing from a jump (round 66)
+             (and (bf-guard-class? (-> self class))
+                  (< (current-time) (-> self land-until))
+                  (= (-> self anim) (bf-class-land-clip (-> self class)))
+                  )
              )
          ;; the fall's and the landing's clips play once and hold their end (the ball loops)
          (ja :num! (seek!))
@@ -4042,6 +5524,24 @@
               )
          ;; a dodge's or a roll's clip plays once and holds its end until Jak lands (`bf-avatar-dodge`)
          (ja :num! (seek!))
+         )
+        ;; round 66: a foot guard's shot standing, its recoil over, holds its aim (`aim-until`):
+        ;; gun-attack's first frame
+        ((and (bf-guard-class? (-> self class)) (= (-> self anim) (the-as int (-> (bf-class-art-of (-> self class)) shoot))))
+         (ja :num! (seek! 0.0 BF_SHOT_SETTLE))
+         )
+        ;; its jump holds its leap's pose in the air (jump-high's frame BF_JUMP_AIR rising,
+        ;; BF_JUMP_FALL falling) rather than looping the whole clip, landing pose and all
+        ((and (bf-guard-class? (-> self class)) *target* (= (-> self anim) (-> (bf-class-art-of (-> self class)) jump)))
+         (ja :num! (seek! (if (< (-> *target* control transv y) 0.0) BF_JUMP_FALL BF_JUMP_AIR)))
+         )
+        ;; the spider's jump (round 75): its wind-up played once, held crouched until it lands
+        ((and (= (-> self class) BF_CLASS_SPYDROID) (= (-> self anim) (-> (bf-class-art-of (-> self class)) jump)))
+         (ja :num! (seek!))
+         )
+        ;; its kneel's clips down and up play once
+        ((and (bf-guard-class? (-> self class)) (or (= (-> self anim) BF_CLIP_KNEEL_IN) (= (-> self anim) BF_CLIP_KNEEL_OUT)))
+         (ja :num! (seek! max BF_KNEEL_RATE))
          )
         (else
           (ja :num! (loop! (bf-avatar-loop-rate)))
@@ -4072,6 +5572,10 @@
         )
     )
   (initialize-skeleton self skel (the-as pair 0))
+  ;; its size (round 72: Sig and the Baron larger, `bf-class-scale`)
+  (let ((k (bf-class-scale class)))
+    (set-vector! (-> self root scale) k k k 1.0)
+    )
   ;; the red guard plays the blue guard's clips
   (bf-guard-clips self)
   (bf-class-masks (-> self draw) class (-> *bf* weapon))
@@ -4090,6 +5594,7 @@
   (set! (-> self boost?) #f)
   (set! (-> self engine-id) (new 'static 'sound-id))
   (set! (-> self thrust-id) (new 'static 'sound-id))
+  (set! (-> self loop-id) (new 'static 'sound-id))
   (set! (-> self salvo-left) 0)
   (set! (-> self salvo-time) 0)
   (set! (-> self melee-time) 0)
@@ -4118,12 +5623,48 @@
   (set! (-> self hurt-until) 0)
   (set! (-> self hurt-time) 0)
   (set! (-> self hurt-new?) #f)
+  ;; the foot guard's transitions (round 66): symbols set, a zero one reads true
+  (set! (-> self aim-until) 0)
+  (set! (-> self shot-at) 0)
+  (set! (-> self crouch-time) 0)
+  (set! (-> self kneel-until) 0)
+  (set! (-> self was-crouch?) #f)
+  (set! (-> self was-back?) #f)
+  (set! (-> self flinch) 0)
   (set! (-> self left-hand?) #f)
   (set! (-> self nova-from) (-> self clock frame-counter))
   (set! (-> self nova?) #f)
-  ;; a jetpack guard's rockets, a full load each life
-  (set! (-> *bf* rockets) BF_ROCKETS)
+  ;; a jetpack guard's rockets, a full load each life; Krew's five (round 69); Sig's grenades (round 72)
+  (set! (-> *bf* rockets) (case (-> self class)
+                            ((BF_CLASS_KREW) BF_KREW_ROCKETS)
+                            ((BF_CLASS_SIG) BF_SIG_GRENADES)
+                            (else BF_ROCKETS)
+                            )
+        )
   (set! (-> self boost) 1.0)
+  ;; a foot guard's heading and pivot, its tazer's zap waiting (round 68)
+  (set! (-> self face-yaw) 0.0)
+  (set! (-> self face-time) 0)
+  (set! (-> self face-set?) #f)
+  (set! (-> self pivot-until) 0)
+  (set! (-> self zap-at) 0)
+  (set! (-> self combo) 0)
+  (set! (-> self combo-next?) #f)
+  (set! (-> self stop-until) 0)
+  ;; a close attack on the move (round 75)
+  (set! (-> self melee-top?) #f)
+  (set! (-> self top-hit-at) 0)
+  ;; Sig's charge (round 70)
+  (set! (-> self charging?) #f)
+  (set! (-> self charge-time) 0)
+  ;; Sig's volley's range, a knockdown (round 77)
+  (set! (-> self lob-time) 0)
+  (set! (-> self knock-new?) #f)
+  (set! (-> self knock-yaw) 0.0)
+  (set! (-> self down-step) 0)
+  ;; Krew's red eco full at each life, on the ground (round 68)
+  (set! (-> self red-eco) 1.0)
+  (set! (-> self krew-high) 0.0)
   (set! (-> self was-ground?) #t)
   (set! (-> self crouch?) #f)
   (set! (-> self roll?) #f)
@@ -4133,6 +5674,10 @@
   (set! (-> self shield?) #f)
   (set! (-> self shield) (the-as handle #f))
   (set! (-> self shield-time) 0)
+  (set! (-> self fx) (the-as handle #f))
+  (set! (-> self guard-fuel) 1.0)
+  (set! (-> self guard-push) 0.0)
+  (set! (-> self guard-time) 0)
   (set! (-> self tazing?) #f)
   (set! (-> self zap-foe) (the-as handle #f))
   (set! (-> self zap-time) 0)
@@ -4184,8 +5729,31 @@
       (set! (-> self skel top-anim) top)
       )
     )
+  ;; Sig (round 70): his shooting clip on his upper body, over his legs' clip (battlefront-sig.gc
+  ;; BF_SIG_UPPER, defined there: the joints' mask written here as a number)
+  (when (= class BF_CLASS_SIG)
+    (let ((top (new 'process 'top-anim-joint-control self)))
+      (set! (-> top interp-select 0) (the-as uint #x3ffc00fffff0))
+      (set! (-> top interp-select 1) (the-as uint 0))
+      (set! (-> top base-anim) (-> self draw art-group data 2))
+      (set! (-> self skel top-anim) top)
+      )
+    )
+  ;; round 75: the robotguard's punch and the Baron's sword strokes on the move play on their upper
+  ;; body over their legs' clip (`bf-avatar-top-strike`, battlefront-baron.gc `bf-baron-cut!`)
+  (when (or (= class BF_CLASS_ROBOGUARD) (= class BF_CLASS_BARON))
+    (let ((top (new 'process 'top-anim-joint-control self)))
+      (set! (-> top interp-select 0) (the-as uint (if (= class BF_CLASS_BARON) BF_BARON_UPPER BF_ROBOT_UPPER)))
+      (set! (-> top interp-select 1) (the-as uint 0))
+      (set! (-> top base-anim) (-> self draw art-group data (-> (bf-class-art-of class) idle)))
+      (set! (-> self skel top-anim) top)
+      )
+    )
   ;; Ashelin (round 55): her firing clip plays on her arms alone, over her legs' clip
-  ;; (`bf-ashelin-shot`), as Jak's gun clips play on his arms
+  ;; (`bf-ashelin-shot`), as Jak's gun clips play on his arms. Round 78: her right arm and leg
+  ;; stretched as her blows land (`bf-ashelin-stretch`)
+  (set! (-> self arm-jm) (the-as joint-mod #f))
+  (set! (-> self leg-jm) (the-as joint-mod #f))
   (when (= class BF_CLASS_ASHELIN)
     (let ((top (new 'process 'top-anim-joint-control self)))
       (set! (-> top interp-select 0) (the-as uint BF_ASHELIN_UPPER))
@@ -4193,6 +5761,7 @@
       (set! (-> top base-anim) (-> self draw art-group data BF_ASHELIN_CLIP_IDLE))
       (set! (-> self skel top-anim) top)
       )
+    (bf-ashelin-limbs-init)
     )
   (set-setting! 'gun #f 0.0 0)
   (set-setting! 'attack #f 0.0 0)

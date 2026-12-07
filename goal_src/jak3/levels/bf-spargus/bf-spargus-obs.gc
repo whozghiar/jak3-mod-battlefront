@@ -8,9 +8,28 @@
 #|
   Battlefront mod -- the level code of bf-spargus, Jak 3's Spargus as the battle's third war zone
   (custom_assets/jak3/ports/battlefront-spargus/port.jsonc, built by scripts/level_port from the
-  player's Jak 3 disc). Its level callbacks are Jak 3's ctywide's (ctywide-init.o, in the same DGO);
-  this file holds what Jak 3's city lacks: Spargus's mood, and the force field at its pass.
+  player's Jak 3 disc). Its level callbacks are Jak 3's ctywide's (ctywide-init.o, in the same DGO),
+  two of them wrapped here to bring Spargus's minimap in; this file holds what Jak 3's city lacks:
+  Spargus's mood, its minimap and the force field at its pass.
 |#
+
+(defun bf-spargus-activate ((lev level) (mode symbol))
+  "bf-spargus's activation callback (slot 35): Jak 3's ctywide's (the traffic, the squads...), and
+   Spargus's minimap texture (waswide's map-wascity) as its minimap page (battlefront-havenj2-info.gc
+   `bfh-map-pages-on`), so the HUD's minimap shows Spargus (round 73, the author's wish). LEV: the
+   level; MODE: the activation mode."
+  (ctywide-activate lev mode)
+  (bfh-map-pages-on lev)
+  (none)
+  )
+
+(defun bf-spargus-logout ((lev level))
+  "bf-spargus's logout callback (slot 34): its texture pages out of the texture system
+   (`bfh-map-pages-off`: their names are in its heap), then Jak 3's ctywide's. LEV: the level."
+  (bfh-map-pages-off lev)
+  (ctywide-logout lev)
+  (none)
+  )
 
 (defun bf-spargus-field ((parent process) (a vector) (b vector) (height float))
   "The force field walling the pass between Spargus's districts (round 57, the author's wish): Jak

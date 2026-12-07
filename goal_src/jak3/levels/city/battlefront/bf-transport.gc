@@ -234,8 +234,286 @@
   #f
   )
 
+;; Round 79 (the author's wish): squads. Each side's units come onto the field and march in squads of
+;; 2 to 6 (`bf-squad-next-kind`, `bf-squad-join!`), a full squad's six places being two riflemen, a
+;; grenadier, a jetpack guard, a spider and a robotguard. Its unit of the lowest place awake leads it
+;; (a jetpack guard only when no unit on foot is left), the others keeping round it on its way to its objective, and round the one of them that fights
+;; (battlefront-city.gc `bf-squad-update`, `bf-squad-follow`). No squad is shown, and the player is
+;; in none.
+(defconstant BF_SQUAD_MAX 128)            ;; squads at once, at most
+(defconstant BF_SQUAD_SIZE 6)             ;; places in a squad
+(defconstant BF_SQUAD_SLOTS 512)          ;; units known by process id (its low bits)
+(defconstant BF_SQUAD_GATHER (meters 30)) ;; a unit brought farther than this from its forming squad starts another
+
+;; Each place's kind (`*bf-kinds*` index, `bf-unit-kind`): rifleman, rifleman, grenadier, jetpack
+;; guard, spider, robotguard.
+(define *bf-squad-place-kind* (new 'static 'array int32 6 0 0 0 1 3 2))
+
+(deftype bf-squads (structure)
+  "The battle's squads, and each unit's squad by process id (its handle kept, to tell it from another
+   unit of the same slot, and its squad's mark, to tell a squad made again at the same index)."
+  ((forming  int32      2)                    ;; each side's squad being brought, -1 none
+   (serial   int32)                           ;; squads made so far
+   (team     int8       BF_SQUAD_MAX)
+   (places   int32      BF_SQUAD_MAX)         ;; bits of the places it still wants while it forms
+   (joined   int32      BF_SQUAD_MAX)         ;; units brought in it
+   (mark     int32      BF_SQUAD_MAX)         ;; its serial when made
+   (born     time-frame BF_SQUAD_MAX)         ;; when it was made
+   (live     int32      BF_SQUAD_MAX)         ;; its units awake at the last look (`bf-squad-update`)
+   (leader   handle     BF_SQUAD_MAX)         ;; its unit of the lowest place awake, a jetpack guard last
+   (anchor   handle     BF_SQUAD_MAX)         ;; the one the others keep round: one of them in a fight, else its leader
+   (goal     int32      BF_SQUAD_MAX)         ;; its leader's point (`bf-march-plan`), -1 none
+   (pace     float      BF_SQUAD_MAX)         ;; its leader's speed: its slowest unit's run, a walk while one lags
+   (spot     vector     BF_SQUAD_MAX :inline) ;; where its first unit came
+   (unit     handle     BF_SQUAD_SLOTS)
+   (squad    int32      BF_SQUAD_SLOTS)
+   (mark-of  int32      BF_SQUAD_SLOTS)
+   (place    int32      BF_SQUAD_SLOTS)       ;; its place, BF_SQUAD_SIZE for one more unit than its places
+   )
+  )
+
+(define *bf-squads* (new 'static 'bf-squads))
+
+(defun bf-squad-reset! ()
+  "No squad and no unit in one: at load and as a fight starts (battlefront-city.gc
+   `bf-city-sleep-all`). A 0 handle is read as a process at address 0: each is set to #f."
+  (let ((q *bf-squads*))
+    (set! (-> q forming 0) -1)
+    (set! (-> q forming 1) -1)
+    (dotimes (s BF_SQUAD_MAX)
+      (set! (-> q live s) 0)
+      (set! (-> q joined s) 0)
+      (set! (-> q mark s) -1)
+      (set! (-> q born s) 0)
+      (set! (-> q goal s) -1)
+      (set! (-> q leader s) (the-as handle #f))
+      (set! (-> q anchor s) (the-as handle #f))
+      )
+    (dotimes (k BF_SQUAD_SLOTS)
+      (set! (-> q unit k) (the-as handle #f))
+      )
+    )
+  (none)
+  )
+
+(bf-squad-reset!)
+
+(defun bf-squad-of ((proc process))
+  "The squad of unit PROC, -1 for none."
+  (let* ((q *bf-squads*)
+         (k (logand (-> proc pid) (+ BF_SQUAD_SLOTS -1)))
+         (s (-> q squad k))
+         )
+    (if (and (= (-> q unit k) (process->handle proc)) (= (-> q mark-of k) (-> q mark s)))
+        s
+        -1
+        )
+    )
+  )
+
+(defun bf-squad-place ((proc process))
+  "The place of unit PROC in its squad (`bf-squad-of`, which must be >= 0)."
+  (-> *bf-squads* place (logand (-> proc pid) (+ BF_SQUAD_SLOTS -1)))
+  )
+
+(defun bf-squad-pick-guard ((team int) (grenadier? symbol))
+  "`bf-transport-pick` for a guard of side TEAM that carries the launcher (GRENADIER? #t) or the
+   rifle (`bf-guard-grenadier?`). #t when one is there."
+  (when (and *traffic-engine* (nonzero? *traffic-engine*))
+    (let* ((info (-> *traffic-engine* object-type-info-array (-> *bf-kinds* 0)))
+           (arr (-> info array))
+           )
+      (dotimes (i (-> info inactive-count))
+        (let ((proc (handle->process (-> arr i))))
+          (when (and proc (= (bf-unit-team proc) team) (= (bf-guard-grenadier? proc) grenadier?))
+            (let ((head (-> arr 0)))
+              (set! (-> arr 0) (-> arr i))
+              (set! (-> arr i) head)
+              )
+            (return #t)
+            )
+          )
+        )
+      )
+    )
+  #f
+  )
+
+(defun bf-squad-room? ((team int) (p int) (now (pointer int32)))
+  "#t when side TEAM can bring a unit for place P of a squad: room for its kind (*bf-team-caps* less
+   its units awake, NOW, and fallen, `bf-fallen-count`) and one of them asleep, put first in its
+   pool (`bf-transport-pick`; for places 0 to 2 a rifleman or a grenadier, `bf-squad-pick-guard`,
+   else any guard)."
+  (let ((k (-> *bf-squad-place-kind* p)))
+    (and (< 0 (- (-> *bf-team-caps* (+ (* 4 team) k)) (-> now k) (bf-fallen-count team k)))
+         (or (and (< p 3) (bf-squad-pick-guard team (= p 2)))
+             (bf-transport-pick (-> *bf-kinds* k) team)
+             )
+         )
+    )
+  )
+
+(defconstant BF_SQUAD_FORM_TIME (seconds 10)) ;; a squad with a unit waits this long for room for its other places
+
+(defun bf-squad-new ((team int) (now (pointer int32)))
+  "A new squad for side TEAM, made its forming squad: the first index with no unit awake at the last
+   look (`bf-squad-update`), made over 2 s ago and forming for neither side. Its places: those whose
+   kind side TEAM fields (*bf-team-caps* above 0), 2 to 6 of them drawn at random, the lowest whose
+   kind it has room for now (NOW, its units awake by kind) always kept: its first unit, its leader.
+   The others come as room frees (`bf-squad-next-kind`, BF_SQUAD_FORM_TIME): drawn among the kinds
+   with room alone, a side at its caps, bringing one unit at a time as its units fell, made squads of
+   one (scenario 229's first run, Spargus's 30 units a side). Returns its index; -1 when all
+   BF_SQUAD_MAX are in use; -3 when no place has room now."
+  (let ((q *bf-squads*))
+    (dotimes (s BF_SQUAD_MAX)
+      (when (and (zero? (-> q live s))
+                 (!= s (-> q forming 0))
+                 (!= s (-> q forming 1))
+                 (time-elapsed? (-> q born s) (seconds 2))
+                 )
+        (let ((places 0)
+              (n 0)
+              (low -1)
+              (size (+ 2 (rand-vu-int-count 5)))
+              )
+          (dotimes (p BF_SQUAD_SIZE)
+            (let ((k (-> *bf-squad-place-kind* p)))
+              (when (< 0 (-> *bf-team-caps* (+ (* 4 team) k)))
+                (logior! places (ash 1 p))
+                (+! n 1)
+                (if (and (< low 0) (< 0 (- (-> *bf-team-caps* (+ (* 4 team) k)) (-> now k) (bf-fallen-count team k))))
+                    (set! low p)
+                    )
+                )
+              )
+            )
+          (if (< low 0)
+              (return -3)
+              )
+          ;; places left out at random down to SIZE, never the lowest with room
+          (while (< size n)
+            (let ((p (rand-vu-int-count BF_SQUAD_SIZE)))
+              (when (and (!= p low) (logtest? places (ash 1 p)))
+                (logclear! places (ash 1 p))
+                (+! n -1)
+                )
+              )
+            )
+          (+! (-> q serial) 1)
+          (set! (-> q mark s) (-> q serial))
+          (set! (-> q team s) team)
+          (set! (-> q places s) places)
+          (set! (-> q joined s) 0)
+          (set! (-> q goal s) -1)
+          (set-time! (-> q born s))
+          (set! (-> q leader s) (the-as handle #f))
+          (set! (-> q anchor s) (the-as handle #f))
+          (set! (-> q forming team) s)
+          (return s)
+          )
+        )
+      )
+    )
+  -1
+  )
+
+(defun bf-squad-next-kind ((team int) (now (pointer int32)))
+  "In `bf-transport-next-kind`: the traffic type of side TEAM's next unit, its forming squad's first
+   place left that the side can fill now (`bf-squad-room?`, which puts that unit first in its pool).
+   With none fillable now, a squad that has a unit waits BF_SQUAD_FORM_TIME from its making for room
+   (its side brings no unit meanwhile, -1); after it, or with every place filled, it is complete and
+   the next one is drawn (`bf-squad-new`); a new squad that can fill none is given up (made free
+   again). -1 when the side can fill none now, -2 when no squad is free."
+  (let ((q *bf-squads*))
+    (dotimes (try 2)
+      (let ((s (-> q forming team)))
+        (if (< s 0)
+            (set! s (bf-squad-new team now))
+            )
+        (cond
+          ((= s -3) (return -1))
+          ((< s 0) (return -2))
+          )
+        (dotimes (p BF_SQUAD_SIZE)
+          (if (and (logtest? (-> q places s) (ash 1 p)) (bf-squad-room? team p now))
+              (return (-> *bf-kinds* (-> *bf-squad-place-kind* p)))
+              )
+          )
+        ;; none fillable now: a squad with a unit waits for room a while
+        (if (and (> (-> q joined s) 0) (nonzero? (-> q places s)) (not (time-elapsed? (-> q born s) BF_SQUAD_FORM_TIME)))
+            (return -1)
+            )
+        ;; complete; one with no unit is free again
+        (set! (-> q places s) 0)
+        (set! (-> q forming team) -1)
+        (when (zero? (-> q joined s))
+          (set! (-> q born s) 0)
+          (return -1)
+          )
+        )
+      )
+    )
+  -1
+  )
+
+(defun bf-squad-join! ((proc process) (team int) (pos vector))
+  "Unit PROC of side TEAM, just brought at POS (a ship's hatch, its poly near a control point), joins
+   its side's forming squad at the first place it wants that its kind (`bf-unit-kind`), and a guard's
+   weapon (`bf-guard-grenadier?`), takes; at one of its kind's places whatever its weapon when none;
+   else at BF_SQUAD_SIZE (one unit more). Brought farther than BF_SQUAD_GATHER from that squad's
+   first unit (another ship, another point), it starts a new squad instead. A squad with every place
+   filled is complete: the next unit starts the next. Nothing when no squad is free."
+  (let ((q *bf-squads*)
+        (s (-> *bf-squads* forming team))
+        (kind (bf-unit-kind proc))
+        (now (new 'stack-no-clear 'array 'int32 4))
+        )
+    (when (and (>= s 0) (> (-> q joined s) 0) (< BF_SQUAD_GATHER (vector-vector-xz-distance pos (-> q spot s))))
+      (set! (-> q forming team) -1)
+      (set! s -1)
+      )
+    (when (< s 0)
+      (bf-transport-team-count team now)
+      (set! s (bf-squad-new team now))
+      )
+    (when (>= s 0)
+      (let ((p BF_SQUAD_SIZE)
+            (k (logand (-> proc pid) (+ BF_SQUAD_SLOTS -1)))
+            )
+        (dotimes (pass 2)
+          (dotimes (i BF_SQUAD_SIZE)
+            (when (and (= p BF_SQUAD_SIZE)
+                       (logtest? (-> q places s) (ash 1 i))
+                       (= (-> *bf-squad-place-kind* i) kind)
+                       (or (= pass 1) (>= i 3) (= (bf-guard-grenadier? proc) (= i 2)))
+                       )
+              (set! p i)
+              )
+            )
+          )
+        (if (< p BF_SQUAD_SIZE)
+            (logclear! (-> q places s) (ash 1 p))
+            )
+        (if (zero? (-> q joined s))
+            (vector-copy! (-> q spot s) pos)
+            )
+        (+! (-> q joined s) 1)
+        (set! (-> q unit k) (process->handle proc))
+        (set! (-> q squad k) s)
+        (set! (-> q mark-of k) (-> q mark s))
+        (set! (-> q place k) p)
+        (if (zero? (-> q places s))
+            (set! (-> q forming team) -1)
+            )
+        )
+      )
+    )
+  (none)
+  )
+
 (defun bf-transport-next-kind ((team int))
-  "Traffic type of the unit side TEAM lacks most now (*bf-team-caps* against `bf-transport-team-count`
+  "Traffic type of side TEAM's next unit: its forming squad's (`bf-squad-next-kind`, round 79).
+   With no squad free, the kind it lacks most now (*bf-team-caps* against `bf-transport-team-count`
    and the units of the kind fallen less than BF_UNIT_RESPAWN ago, `bf-fallen-count`: a fallen unit's
    place waits that long), among those with a sleeping unit of its side; -1 when it lacks none."
   (let ((now (new 'stack-no-clear 'array 'int32 4))
@@ -243,6 +521,11 @@
         (gap 0)
         )
     (bf-transport-team-count team now)
+    (let ((kind (bf-squad-next-kind team now)))
+      (if (!= kind -2)
+          (return kind)
+          )
+      )
     (dotimes (k BF_KIND_COUNT)
       (let ((left (- (-> *bf-team-caps* (+ (* 4 team) k)) (-> now k) (bf-fallen-count team k))))
         (when (< gap left)
@@ -549,7 +832,8 @@
    (`bf-transport-wake`), each from the hatch's other side in turn. One in four dropped on a control
    point is posted there. Next try 1 s later after units (2 s off screen), 0.5 s after none; a point
    that dropped none while its side wanted some is passed over at the next draw. Side effects: units
-   on the street, kept in drops; the pool's order, spawn-side, count-units, next-drop-time,
+   on the street, kept in drops, each in its side's forming squad (`bf-squad-join!`, round 79); the
+   pool's order, spawn-side, count-units, next-drop-time,
    last-drop-time."
   (when (and (>= (current-time) (-> this next-drop-time)) (bf-transport-my-turn? this))
     ;; the next units of its side come down at a point drawn again, whatever this try gives
@@ -570,6 +854,8 @@
                 )
             (+! (-> *bf-drops-at* (+ (* BF_POINT_MAX (-> this team)) (-> this point))) 1)
             (bf-unit-brought! (-> this team))
+            ;; into its side's forming squad (round 79)
+            (bf-squad-join! proc (-> this team) (-> (the-as process-drawable proc) root trans))
             (let ((slot (mod (the-as int (-> this count-units)) BF_TRANSPORT_MAX_UNITS)))
               (set! (-> this drops slot) (process->handle proc))
               (set-time! (-> this drop-at slot))
@@ -834,7 +1120,8 @@
 
 (defmethod play-engine-sound ((this bf-transport))
   "Jak 2's transport-method-35: the engine loop, louder the closer the ship is to the ground (silent
-   35 m up), higher the faster it climbs or sinks (Jak 2's sound: silent in Jak 3)."
+   35 m up), higher the faster it climbs or sinks (Jak 2's sound, in no Jak 3 bank: copied from
+   Jak 2's CTYWIDE3 with its door's into the mod's sounds since round 74, models.jsonc)."
   (let ((speed-k (lerp-scale 0.0 2.0 (fabs (-> this root transv y)) 0.0 122880.0))
         (height-k (lerp-scale 0.0 1.0 (- (-> this root trans y) (-> this y-dest)) 143360.0 20480.0))
         (spec (static-sound-spec "transport" :volume 0.0 :mask (pitch reg0)))

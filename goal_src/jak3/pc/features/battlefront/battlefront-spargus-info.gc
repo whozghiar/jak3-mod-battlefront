@@ -32,3 +32,19 @@
   )
 
 (bfs-include-levels "goal_src/jak3/levels/bf-spargus/bf-spargus-levels.gc")
+
+;; Spargus's minimap (round 73, the author's wish): the level's code made by scripts/level_port
+;; (bf-spargus-part.gc, port.jsonc "particles") builds the level's texture page for waswide's
+;; map-wascity with these, the Jak 2 war zone's own (battlefront-havenj2-info.gc): only one war zone
+;; is loaded at a time.
+(defun bfs-sprite-page-new ((id int) (names (array string)) (sizes (array uint32)))
+  "bf-spargus's texture page of id ID for NAMES of SIZES (`bfh-sprite-page-new`). Returns the page."
+  (bfh-sprite-page-new id names sizes)
+  )
+
+(defun bfs-sprite-page-register ((level-name symbol) (page texture-page))
+  "bf-spargus's texture page PAGE, taken in use as the level activates (`bfh-sprite-page-register`,
+   bf-spargus-obs.gc `bf-spargus-activate`). LEVEL-NAME: always bf-spargus."
+  (bfh-sprite-page-register level-name page)
+  (none)
+  )
