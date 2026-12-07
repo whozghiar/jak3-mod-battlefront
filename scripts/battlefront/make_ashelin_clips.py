@@ -35,53 +35,71 @@ from mod_models import Glb, Writer  # noqa: E402
 # a loop, its height: "flat" (the game moves her up and down), "ground" (her lowest foot on the
 # ground) or None; reversed
 CLIPS = [
-    ("jk-idle", ["j stance-loop"], 0.0, None, True, "ground", False),
+    ("ashelin-idle", ["j stance-loop"], 0.0, None, True, "ground", False),
     # her run: her own, her two pistols in her hands (round 56: Jak's "does not suit her original run
     # with her two weapons")
-    ("jk-run", ["ashelin-run0"], 0.0, None, True, "ground", False),
-    ("jk-walk", ["j walk"], 0.0, None, True, "ground", False),
-    ("jk-walk-back", ["j gun-front-walk"], 0.0, None, True, "ground", True),
-    ("jk-side", ["j gun-walk-side"], 0.0, None, True, "ground", False),
+    ("ashelin-run", ["ashelin-run0"], 0.0, None, True, "ground", False),
+    ("ashelin-walk", ["j walk"], 0.0, None, True, "ground", False),
+    ("ashelin-walk-back", ["j gun-front-walk"], 0.0, None, True, "ground", True),
+    ("ashelin-strafe-left", ["j gun-walk-side"], 0.0, None, True, "ground", False),
     # her walk aside to the right: the left one played backward, her arms as they are (round 56: the
     # mirror put her arms otherwise)
-    ("jk-side-right", ["j gun-walk-side"], 0.0, None, True, "ground", True),
-    ("jk-jump", ["j jump"], 0.15, None, False, "flat", False),
-    ("jk-flip", ["j roll-flip"], 0.0, None, False, "flat", False),
-    ("jk-crouch", ["j stance-to-duck"], 0.0, None, False, "ground", False),
-    ("jk-crouch-idle", ["j duck-stance"], 0.0, None, True, "ground", False),
-    ("jk-uncrouch", ["j stance-to-duck"], 0.0, None, False, "ground", True),
-    ("jk-roll", ["j gun-duck-roll", "j gun-duck-roll-end"], 0.0, None, False, None, False),
-    # her kick: a captured spinning kick (round 54's Mixamo "m kick"), the author finding Jak's rigid on
-    # her (round 56: her leg raised stiff, her body still). Round 61 ("as fast as Jak's"): from 0.12 s,
-    # its still start cut, the game playing it faster (battlefront-ashelin.gc BF_ASH_KICK_RATE)
-    ("jk-kick", ["m kick"], 0.12, None, False, "ground", False),
+    ("ashelin-strafe-right", ["j gun-walk-side"], 0.0, None, True, "ground", True),
+    ("ashelin-jump", ["j jump"], 0.15, None, False, "flat", False),
+    ("ashelin-flip", ["j roll-flip"], 0.0, None, False, "flat", False),
+    ("ashelin-kneel", ["j stance-to-duck"], 0.0, None, False, "ground", False),
+    ("ashelin-kneel-idle", ["j duck-stance"], 0.0, None, True, "ground", False),
+    ("ashelin-unkneel", ["j stance-to-duck"], 0.0, None, False, "ground", True),
+    # her roll (round 68, the author's report "not on the ground as Jak"): its body lowered key by key
+    # until its lowest joint touches the ground ("contact"): Jak's roll turned about her hips' height,
+    # her head and shoulders rolled over in the air. Round 70 (the author's report "not as clean as
+    # Jak's roll"): Jak's own roll, duck-roll and its end (his roll with his gun out, gun-duck-roll,
+    # until then)
+    ("ashelin-roll", ["j duck-roll", "j duck-roll-end"], 0.0, None, False, "contact", False),
+    # her kick (round 79, the author's wish "the same as Jak's, as fast, the same transitions"): Jak's
+    # spin kick and its end (jakb-attack-from-stance, -end), played at their own pace; a captured
+    # spinning kick (Mixamo "m kick") from round 54 to 78
+    ("ashelin-kick-spin", ["j attack-from-stance", "j attack-from-stance-end"], 0.0, None, False, "ground", False),
     # her grenade throw (round 56), made on Jak's gun stance by make_throw
-    ("jk-throw", ["j gun-stance"], 0.0, None, False, "ground", False),
+    ("ashelin-grenade-throw", ["j gun-stance"], 0.0, None, False, "ground", False),
     # her punch (Square, round 60, the author's wish: Jak's punch in place of round 56's pistol whip,
     # its fist growing as his: FIST_SCALE; round 61: her body and arms put back on Jak's, MATCH_JAK)
-    ("jk-punch", ["j attack-punch", "j attack-punch-end"], 0.0, None, False, "ground", False),
+    ("ashelin-punch", ["j attack-punch", "j attack-punch-end"], 0.0, None, False, "ground", False),
     # her jump kick (Circle in the air, round 56): her spinning kick in the air, its turn and its kick
     # (0.2 to 1.3 s: facing ahead again), her standing leg folded as in Jak's jump (LEG_TUCK)
-    ("jk-jumpkick", ["m kick"], 0.2, 1.3, False, "flat", False),
+    ("ashelin-kick-jump", ["m kick"], 0.2, 1.3, False, "flat", False),
     # her reload, one pistol then the other (round 56), made by make_reload on her own lowering and
     # raising of her pistols
-    ("jk-reload", ["ashelin-standing-to-waiting", "ashelin-waiting-to-standing"], 0.0, None, False, None, False),
+    ("ashelin-reload", ["ashelin-standing-to-waiting", "ashelin-waiting-to-standing"], 0.0, None, False, None, False),
     # her firing (round 56): her own shot and recoil, her head raised (her firing clip now takes her
     # chest, neck and head over her legs' clip, and she looked at the ground)
-    ("jk-fire", ["ashelin-standing-fire"], 0.0, None, True, None, False),
+    ("ashelin-pistols-fire", ["ashelin-standing-fire"], 0.0, None, True, None, False),
     # her landings (round 58, the author's wish "as Jak"): Jak's out of a jump and out of his far flip
-    ("jk-land", ["j jump-land"], 0.0, None, False, "ground", False),
-    ("jk-flip-land", ["j roll-flip-land"], 0.0, None, False, "ground", False),
+    ("ashelin-land", ["j jump-land"], 0.0, None, False, "ground", False),
+    ("ashelin-flip-land", ["j roll-flip-land"], 0.0, None, False, "ground", False),
+    # her run's stop (round 68, the author's wish "as Jak, who plants his foot to brake"): Jak's fast
+    # run's stop (jakb-run-to-stance-fast)
+    ("ashelin-run-stop", ["j run-to-stance-fast"], 0.0, None, False, "ground", False),
+    # her hit (round 79, the author's wish: the Mixamo "Hit Reaction" capture they gave, at Jak's
+    # hit's pace): its stagger, from 0.5 s (still before) to 2.0 s (upright again), the game playing
+    # it at BF_ASH_HIT_RATE. Jak's hit from the front from round 73 to 78 (her own electrocuted hit
+    # held her floating before)
+    ("ashelin-hit", ["m hit reaction"], 0.5, 2.0, False, "ground", False),
+    # her dive (round 79, the author's wish: Jak's diving attack, Square in the air): Jak's flop, its
+    # wind-up and its fall (jakb-flop-down, -loop, held while she falls), then its landing
+    # (jakb-flop-down-land)
+    ("ashelin-dive", ["j flop-down", "j flop-down-loop"], 0.0, None, False, "flat", False),
+    ("ashelin-dive-land", ["j flop-down-land"], 0.0, None, False, "ground", False),
 ]
 # her run's stride 1.3 times as wide (round 58: she runs 1.5 times as fast, the author wanting no
 # sped-up run and no sliding feet): her ankles reach 2.46 m along her body instead of 1.99, 1.24
 # times the ground (11.3 m a second, BF_ASH_RUN_GROUND), the game playing it 1.2 times as fast. The
 # ground printed for it is off (its 18 keys leave too few with a foot down: 8.25 at 1.3, 13.8 at 1.5)
-STRIDE: dict[str, float] = {"jk-run": 1.3}
+STRIDE: dict[str, float] = {"ashelin-run": 1.3}
 BOUNCE: dict[str, float] = {}
 # a leg held, all along, at its pose at that time of another studio animation: her standing leg folded
 # under her in the air
-LEG_TUCK = {"jk-jumpkick": ("j jump", 0.25, ("Lthigh", "Lknee", "Lankle", "Lball"))}
+LEG_TUCK = {"ashelin-kick-jump": ("j jump", 0.25, ("Lthigh", "Lknee", "Lankle", "Lball"))}
 # not keyed: the root's travel, the joints mod_models sets (her fingers, her pistol), and her chest's
 # two joints, which the studio pulls up to a metre away on Jak's moves (round 56: "a bone of her chest
 # stretched")
@@ -89,8 +107,8 @@ SKIP = {"align", "prejoint", "gun", "LmiddleA", "LmiddleB", "LthumbA", "LthumbB"
         "RmiddleA", "RmiddleB", "RthumbA", "RthumbB", "ltitA", "rtitA"}
 # Jak looks at the ground (his head 50 to 70 degrees down running, jumping, crouching): on her, the
 # author saw her head down. These clips get her head raised to her idle's pitch (round 56)
-LEVEL_HEAD = {"jk-walk-back", "jk-jump", "jk-crouch", "jk-crouch-idle", "jk-uncrouch",
-              "jk-roll", "jk-throw", "jk-punch", "jk-fire", "jk-land", "jk-flip-land"}
+LEVEL_HEAD = {"ashelin-walk-back", "ashelin-jump", "ashelin-kneel", "ashelin-kneel-idle", "ashelin-unkneel",
+              "ashelin-roll", "ashelin-grenade-throw", "ashelin-punch", "ashelin-pistols-fire", "ashelin-land", "ashelin-flip-land", "ashelin-run-stop"}
 HEAD_PITCH = -5.0   # degrees: her idle's (Jak's stance)
 BLEND = 0.25        # seconds: two chained animations fade into each other over this
 THROW_TIME = 1.35   # seconds of keys: her throw (the game plays its 41 keys in 0.67 s, battlefront-ashelin.gc BF_ASH_THROW_TIME)
@@ -109,13 +127,15 @@ OUT = Path(__file__).resolve().parents[2] / "custom_assets" / "jak3" / "models" 
 # it grew with it, the author seeing her arm swollen. The game scales each joint alone (a child does
 # not take its parent's scale), so each finger gets its own keys, as Jak's do.
 JAK_RIP = Path(__file__).resolve().parents[2] / "decompiler_out" / "jak3" / "levels" / "common" / "jakb-lod0.glb"
-FIST_SCALE = {"jk-punch": ("jakb-attack-punch", "jakb-attack-punch-end")}
+FIST_SCALE = {"ashelin-punch": ("jakb-attack-punch", "jakb-attack-punch-end")}
 FIST_JOINTS = {"rthumA": "RthumbA", "rthumB": "RthumbB", "rmidA": "RmiddleA", "rmidB": "RmiddleB",
                "lthumA": "LthumbA", "lthumB": "LthumbB", "lmidA": "LmiddleA", "lmidB": "LmiddleB"}
 # Jak's clips whose body and arms hers are put back on (round 61, `match_jak`): the studio's punch
 # kept Jak's swing of his torso but not its start (his shoulders turned back 90 degrees), and ended
 # turned 90 degrees too far, her fist out to her side
-MATCH_JAK = {"jk-punch": ("jakb-attack-punch", "jakb-attack-punch-end")}
+MATCH_JAK = {"ashelin-punch": ("jakb-attack-punch", "jakb-attack-punch-end"),
+             # round 79: Jak's spin kick, its turn and arms on his
+             "ashelin-kick-spin": ("jakb-attack-from-stance", "jakb-attack-from-stance-end")}
 # Jak's joints, hers: hips' and shoulders' lines, arms (shoulder, elbow, wrist)
 JAK_ARM = {"L": ("Larm", "Lforarm", "sk_lhand"), "R": ("Rarm", "Rforarm", "sk_rhand")}
 
@@ -134,6 +154,12 @@ def keys_of(channels):
 def low_foot(pose: Pose, keys):
     w = pose.world(keys)
     return min(w(pose.index[f])[1, 3] for f in FEET)
+
+
+def low_any(pose: Pose, keys, joints):
+    """The height of her lowest skinned joint of JOINTS (round 68, her roll on the ground)."""
+    w = pose.world(keys)
+    return min(w(i)[1, 3] for i in joints)
 
 
 def lift_main(pose: Pose, channels, dy):
@@ -517,7 +543,7 @@ def make_reload(pose: Pose, down, up):
             (0.58, None), (0.66, "l_up"), (0.98, "l_up"), (1.1, None)]
     arm_ik(pose, channels, times, "R", arm("R", right))
     arm_ik(pose, channels, times, "L", arm("L", left))
-    print(f"  jk-reload: lowered by {t0:.2f} s, full at {t0 + 0.9:.2f} s, {total:.2f} s in all")
+    print(f"  ashelin-reload: lowered by {t0:.2f} s, full at {t0 + 0.9:.2f} s, {total:.2f} s in all")
     return channels
 
 
@@ -541,12 +567,12 @@ def main() -> int:
     main_rest = pose.rest(pose.index["main"])[:3, 3]
     ground = low_foot(pose, {})
     for game, studios, start, end, loop, height, backward in CLIPS:
-        if game == "jk-reload":
+        if game == "ashelin-reload":
             channels = make_reload(pose, chain(src, by_name, studios[:1], 0.0, None),
                                    chain(src, by_name, studios[1:], 0.0, None))
         else:
             channels = chain(src, by_name, studios, start, end)
-        if game == "jk-throw":
+        if game == "ashelin-grenade-throw":
             make_throw(pose, channels)
         if game in LEG_TUCK:
             studio, at, legs = LEG_TUCK[game]
@@ -580,6 +606,12 @@ def main() -> int:
                 lift_main(pose, channels, (lows - lows.min()) * (BOUNCE[game] - 1.0))
                 lows = np.array([low_foot(pose, keys_at(t)) for t in channels[key][0]])
             lift_main(pose, channels, ground - lows.min())
+        if height == "contact" and key in channels:
+            # round 68: her lowest joint on the ground at each key (her roll), never lower than her
+            # standing feet
+            skin = [j for j in src.json["skins"][0]["joints"] if nodes[j].get("name") not in SKIP]
+            lows = np.array([low_any(pose, keys_at(t), skin) for t in channels[key][0]])
+            lift_main(pose, channels, ground - lows)
         if game in MATCH_JAK:
             match_jak(pose, channels, MATCH_JAK[game])
         if game in LEVEL_HEAD:

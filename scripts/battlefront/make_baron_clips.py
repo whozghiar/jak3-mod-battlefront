@@ -52,6 +52,17 @@ ahead (`arm_reach`, the analytic two-joint arm of `left_on_grip`), the blade tur
 his chest and head thrown back, his body down, knees bent, arms flung out and back, then back to his
 idle (the game knocks him back meanwhile).
 
+Round 70 (the author's wishes): his plant drives the sword into the ground, blade down, and holds it
+there a moment before he stands (`PLANT`, `plant_channels`: the capture swung the blade up past his
+head); his coat's side tails no longer fly up in his jump (`COAT_FROM`).
+
+Round 78 (the author's wish): his knockdown, on Mixamo's Falling Back Death and Getting Up, his sword
+kept in his right fist. Thrown on his back (`baron-knocked`, cut at 1.7 s, before the capture lies
+still as dead); on the ground (`baron-down`), the fall's last pose eased into the get-up's first over
+`KNOCK`'s length (`bridge_channels`); back on his feet (`baron-get-up`), the capture put down on the
+ground at its end (`stand_at_end`: its first pose lies 1.33 m too high) and eased into his idle's
+first pose. His blade lies flat on the ground while he does (`LIE`).
+
 The clips, in the order the game plays them (battlefront-baron.gc BF_BARON_CLIP_*), each from the
 studio's animation of that name.
 """
@@ -69,19 +80,41 @@ FPS = 30
 # game clip name, the studio animation (the Mixamo file at 30 keys a second), the seconds kept
 # (start, end; None: to its end), and whether it loops
 CLIPS = [
-    ("idle", "r45 idle", 0.0, None, True),
-    ("run", "r45 run a", 0.0, None, True),            # Run With Sword: the one run straight ahead
-    ("walk", "r45 walk a", 0.0, None, True),
-    ("jump", "r45 jump a", 0.0, None, False),
-    ("slash", None, 0.0, None, False),                # round 63: a fencing thrust made here (MADE), it strikes 0.2 s in
-    ("spin", "r45 spin", 0.0, 1.5, False),            # great sword high spin attack: a turn and a half, strikes 1.07 s in
-    ("block", "r45 block a", 0.0, None, False),
-    ("cast", "r45 slash 2", 0.1, 1.1, False),        # great sword slash (2): a diagonal cut, high on his right down to his left, 0.68 s in
-    ("hit", None, 0.0, None, False),                  # round 63: a recoil made here (MADE)
-    ("death", "r45 death", 0.0, None, False),
-    ("turn180", "r45 turn180 a", 0.0, None, False),   # great sword 180 turn: a reversal, 175 degrees
-    ("plant", "r46 jump attack", 0.55, None, False),  # great sword jump attack: sword raised in the air, slammed down 0.65 s in
-    ("airspin", "r45 spin", 0.0, 1.15, False),        # the spin's first full turn, his legs from his jump (LEGS_FROM)
+    ("baron-idle", "r45 idle", 0.0, None, True),
+    ("baron-run", "r45 run a", 0.0, None, True),            # Run With Sword: the one run straight ahead
+    ("baron-walk", "r45 walk a", 0.0, None, True),
+    ("baron-jump-hop", "r45 jump a", 0.0, None, False),
+    ("baron-sword-attack-4", None, 0.0, None, False),                # round 63: a fencing thrust made here (MADE), it strikes 0.2 s in
+    ("baron-sword-attack-spin", "r45 spin", 0.0, 1.5, False),            # great sword high spin attack: a turn and a half, strikes 1.07 s in
+    ("baron-block", "r45 block a", 0.0, None, False),
+    ("baron-eco-ball-cast", "r45 slash 2", 0.1, 1.1, False),        # great sword slash (2): a diagonal cut, high on his right down to his left, 0.68 s in
+    ("baron-hit", None, 0.0, None, False),                  # round 63: a recoil made here (MADE)
+    ("baron-death", "r45 death", 0.0, None, False),
+    ("baron-turn-180", "r45 turn180 a", 0.0, None, False),   # great sword 180 turn: a reversal, 175 degrees
+    ("baron-sword-attack-plant", "r46 jump attack", 0.55, None, False),  # great sword jump attack: sword raised in the air, slammed down 0.65 s in
+    ("baron-sword-attack-air-spin", "r45 spin", 0.0, 1.15, False),        # the spin's first full turn, his legs from his jump (LEGS_FROM)
+    # round 68 (the author's wishes): Square again and again chains sword strokes, the first a cut
+    # across (not a thrust): great sword slash (6) from its backswing to its follow-through, a cut
+    # across at chest height from his right to his left; slash (3), a backhand rising from low left;
+    # slash (1), a high diagonal down; the thrust (slash) ends the chain
+    # (from 0.95 s, the top of its backswing: its shoulders turned 150 degrees away from 0.3 s on,
+    # which from 0.7 s showed him facing the camera before the cut)
+    ("baron-sword-attack-1", "r45 slash 6", 0.95, 1.75, False),    # strikes 1.2 s in: 0.25 s into the cut
+    ("baron-sword-attack-2", "r45 slash 3", 0.5, 1.35, False),     # strikes 0.9 s in: 0.4 s into the cut
+    ("baron-sword-attack-3", "r45 slash 1", 0.2, 1.05, False),     # strikes 0.6 s in: 0.4 s into the cut
+    # round 68 (the author's wish: his jump stiff in the air, his limbs still): Jak's jump on him
+    # (the studio's apply_mocap of the extraction's jakb-jump, jakb-jump-loop, jakb-jump-land): his
+    # push off, his loop in the air, his landing
+    ("baron-jump", "r68 jump", 0.0, None, False),
+    ("baron-jump-air", "r68 jump-loop", 0.0, None, True),
+    ("baron-jump-land", "r68 jump-land", 0.0, None, False),
+    # round 78 (the author's wish: his knockdown on Mixamo's Falling Back Death and Getting Up): thrown
+    # back to the ground, his legs up and down again (cut before the capture lies still, as dead); on
+    # the ground, his pose eased into the get-up's first (DOWN); up from his back to his feet, then
+    # back to his idle (GET_UP); his sword kept in his right fist throughout
+    ("baron-knocked", "r78 fall back", 0.0, 1.7, False),
+    ("baron-down", None, 0.0, None, False),
+    ("baron-get-up", "r78 get up", 2.4, 5.8, False),
 ]
 # great sword jump attack.fbx goes through Blender first (imported, exported again as it is): the
 # studio's FBX loader refuses the Mixamo file ("Unknown property type").
@@ -98,21 +131,45 @@ FINGERS = {"index": (70, 85, 55), "middle": (75, 85, 55), "ring": (75, 85, 55), 
 FIST = {side + finger: angles for side in "RL" for finger, angles in FINGERS.items()}
 # the clips his left hand grips the sword in too, and where along the grip from the right fist's
 # place (GRIP_REST) toward the pommel, in meters
-TWO_HANDED = {"slash", "cast", "plant"}
+TWO_HANDED = {"baron-sword-attack-4", "baron-eco-ball-cast", "baron-sword-attack-plant"}
 LEFT_GRIP = -0.24
 # his death: the sword leaves his hand at RELEASE s, lands planted in his chest at LAND s, the clip
 # held to END s; its fall's gravity (m/s2), its turns in the air, how deep it stands in him (the
 # point of the blade, along it, that sits at his chest joint: the blade ends 2.62 m from the grip)
 DEATH_THROW = {"release": 1.35, "land": 2.75, "end": 3.4, "gravity": 20.0, "turns": 2, "depth": 2.2}
 # the clips whose stride is widened, and by how much (round 46)
-STRIDE = {"run": 1.6}
+STRIDE = {"baron-run": 1.6}
 LEG_JOINTS = {"Lthigh": 1.0, "Lknee": 1.0, "Lankle": 0.5, "Rthigh": 1.0, "Rknee": 1.0, "Rankle": 0.5}
 # the clips whose leg joints are held at another clip's pose: (that studio animation, its time)
-LEGS_FROM = {"airspin": ("r45 jump a", 0.3)}
+LEGS_FROM = {"baron-sword-attack-air-spin": ("r45 jump a", 0.3)}
+# round 70 (the author's report: his coat rose too much in his jump): the side tails of his coat
+# turned up to 175 degrees in Jak's jump put on him (the studio's retarget keys them); in his jump
+# clips they are held at his idle's first pose and hang from his hips
+COAT_TAILS = {"lctailA", "r_ctailA"}
+COAT_FROM = {name: ("r45 idle", 0.0) for name in ("baron-jump", "baron-jump-air", "baron-jump-land")}
 # round 63: the clips made here from the idle's first pose (`made_channels`): their length in seconds
-MADE = {"slash": 0.6, "hit": 0.6}
+MADE = {"baron-sword-attack-4": 0.6, "baron-hit": 0.6}
 # the thrust's blade, pointing ahead (the model faces +z), a little down
 AHEAD = np.array([0.0, -0.08, 1.0]) / np.linalg.norm([0.0, -0.08, 1.0])
+# round 70 (the author's wish: he plants his sword in the ground, and the blast comes as it meets it):
+# the plant's capture (great sword jump attack, from 0.55 s) to its blow (`slam`: his fists at their
+# lowest, ahead of him), its blade turned from `down_from` to `down_full` to point DOWN (the capture
+# swung it up past his head), the pose held `stay` s with the blade in the ground, then back to his
+# idle's first pose over `rise` s, the blade back in his fist's line (`plant_channels`)
+PLANT = {"slam": 0.67, "down_from": 0.40, "down_full": 0.60, "stay": 0.45, "rise": 0.35}
+DOWN = np.array([0.0, -1.0, 0.25]) / np.linalg.norm([0.0, -1.0, 0.25])
+# round 78, his knockdown: the get-up's capture lies 1.33 m too high (the studio put its first pose,
+# lying, at his standing hips' height), so its `main` is lowered until its last pose stands as his
+# idle's first does (`stand_at_end`); his time on the ground eases the knocked clip's last pose into
+# the get-up's first over `length` s (`bridge_channels`); the get-up's last pose eases into his idle's
+# first over `to_idle` s (`ease_into`)
+STAND_AT_END = {"baron-get-up"}
+KNOCK = {"length": 1.0, "to_idle": 0.3}
+# the sword on the ground while he lies (the get-up's capture holds his fist up, which pointed the blade
+# at the sky): its blade turned flat, the way it points at the knocked clip's end laid on the ground,
+# over his time on the ground (fully by its end) and the get-up's start (back in his fist's line from
+# `lie_until` to `lie_end` s)
+LIE = {"lie_until": 0.6, "lie_end": 1.2}
 
 
 def quat_to_mat(q):
@@ -460,7 +517,7 @@ def made_channels(pose: Pose, src: Glb, game: str):
         if key not in base:
             base[key] = pose.rest(pose.index[name])[:3, 3]
     times = np.arange(0.0, MADE[game] + 1e-6, 1.0 / FPS)
-    make = thrust_keys if game == "slash" else recoil_keys
+    make = thrust_keys if game == "baron-sword-attack-4" else recoil_keys
     frames = [make(pose, base, t) for t in times]
     channels = {}
     for key in set().union(*frames):
@@ -469,13 +526,13 @@ def made_channels(pose: Pose, src: Glb, game: str):
     return channels
 
 
-def thrust_move(pose: Pose, w, f):
+def thrust_move(pose: Pose, w, f, toward=AHEAD):
     """The sword's move in the thrust: in his right fist (`hand_move`), its blade turned F of the way
-    from where the fist points it to AHEAD."""
+    from where the fist points it to AHEAD (or TOWARD: the plant's DOWN)."""
     hand = hand_move(pose, w)
     rot = hand[:3, :3]
     blade = rot @ BLADE_REST
-    want = blade + f * (AHEAD - blade)
+    want = blade + f * (toward - blade)
     want /= np.linalg.norm(want)
     up = rot @ GROUP_REST[:, 1]
     new = frame(want, up) @ GROUP_REST.T
@@ -485,10 +542,175 @@ def thrust_move(pose: Pose, w, f):
     return move
 
 
-def sword_keys(pose: Pose, keys_at, times, death=False, thrust=False):
+def plant_weight(t):
+    """How far the plant's blade is turned to DOWN at T (0 to 1, smoothed): from `down_from` to
+    `down_full`, held through `stay`, back over `rise`."""
+    slam, stay, rise = PLANT["slam"], PLANT["stay"], PLANT["rise"]
+    if t < PLANT["down_from"]:
+        f = 0.0
+    elif t < PLANT["down_full"]:
+        f = (t - PLANT["down_from"]) / (PLANT["down_full"] - PLANT["down_from"])
+    elif t <= slam + stay:
+        f = 1.0
+    else:
+        f = max(0.0, 1.0 - (t - slam - stay) / rise)
+    return f * f * (3 - 2 * f)
+
+
+def sample(times, values, t, rotation):
+    """The value of a channel (TIMES, VALUES) at T: its keys interpolated (slerp for a ROTATION),
+    held before the first and after the last."""
+    if t <= times[0]:
+        return values[0]
+    if t >= times[-1]:
+        return values[-1]
+    k = int(np.searchsorted(times, t, side="right") - 1)
+    f = (t - times[k]) / (times[k + 1] - times[k])
+    if rotation:
+        return slerp(values[k], values[k + 1], f)
+    return values[k] + f * (values[k + 1] - values[k])
+
+
+def idle_first(pose: Pose, src: Glb):
+    """Every channel's value at the idle's first key, its root on `main` (`move_root`)."""
+    idle = [a for a in src.json["animations"] if a.get("name") == "r45 idle"][0]
+    first = {}
+    for c in idle["channels"]:
+        smp = idle["samplers"][c["sampler"]]
+        first[(c["target"]["node"], c["target"]["path"])] = (np.array([0.0]), src.accessor(smp["output"]).astype(float)[:1])
+    move_root(pose, first)
+    return {key: values[0] for key, (_, values) in first.items()}
+
+
+def studio_channels(pose: Pose, src: Glb, studio, start, end, loop=False):
+    """The studio animation STUDIO's channels from START to END s (`cut`; closed if LOOP,
+    `close_loop`), its root on `main` (`move_root`): (node, path) -> (times, values)."""
+    anim = [a for a in src.json["animations"] if a.get("name") == studio][0]
+    channels = {}
+    for c in anim["channels"]:
+        s = anim["samplers"][c["sampler"]]
+        nd, path = c["target"]["node"], c["target"]["path"]
+        times, values = cut(src.accessor(s["input"])[:, 0], src.accessor(s["output"]).astype(float), start, end)
+        if loop:
+            times, values = close_loop(times, values, path == "rotation")
+        channels[(nd, path)] = (times, values)
+    move_root(pose, channels)
+    return channels
+
+
+def main_up(pose: Pose):
+    """The world's up in `main`'s parent frame."""
+    return unit_rot(pose.world({})(pose.parent[pose.index["main"]])).T @ Y
+
+
+def facing(pose: Pose, keys):
+    """The way the body of pose KEYS faces, in degrees about the world's up (0: +z), from its thighs."""
+    w = pose.world(keys)
+    across = w(pose.index["Lthigh"])[:3, 3] - w(pose.index["Rthigh"])[:3, 3]
+    ahead = np.cross(across, Y)
+    return float(np.degrees(np.arctan2(ahead[0], ahead[2])))
+
+
+def stand_at_end(pose: Pose, src: Glb, channels):
+    """CHANNELS' `main` lowered over the whole clip by how much higher its last pose's hips are than
+    the idle's first pose's, and the whole clip turned about the up axis until its last pose faces
+    the way the idle's does (`STAND_AT_END`: the get-up's capture ends 85 degrees round). Returns the
+    drop in meters and the turn in degrees."""
+    def hips_y(keys):
+        return pose.world(keys)(pose.index["hips"])[1, 3]
+    idle = idle_first(pose, src)
+    up = main_up(pose)
+    last = {k: vs[-1] for k, (_, vs) in channels.items()}
+    drop = hips_y(last) - hips_y(idle)
+    turn = (facing(pose, idle) - facing(pose, last) + 180.0) % 360.0 - 180.0
+    spin = axis_angle(up, turn)
+    i = pose.index["main"]
+    times, v = channels[(i, "translation")]
+    channels[(i, "translation")] = (times, (spin @ (v - drop * up).T).T)
+    rest_q = mat_to_quat(unit_rot(pose.rest(i)))
+    times, q = channels.get((i, "rotation"), (times[[0, -1]], np.array([rest_q, rest_q])))
+    turn_q = mat_to_quat(spin)
+    channels[(i, "rotation")] = (times, np.array([qmul(turn_q, v) for v in q]))
+    return drop, turn
+
+
+def rest_value(pose: Pose, key):
+    """Channel KEY's value in the rest pose (a joint's local rotation, translation or scale)."""
+    i, path = key
+    if path == "rotation":
+        return mat_to_quat(unit_rot(pose.rest(i)))
+    if path == "translation":
+        return pose.rest(i)[:3, 3]
+    return np.ones(3)
+
+
+def bridge_channels(pose: Pose, a, b, length):
+    """Channels easing from pose A to pose B ((node, path) -> value; a channel missing from one at its
+    rest value) over LENGTH s, 30 keys a second (`KNOCK`: his time on the ground)."""
+    times = np.arange(0.0, length + 1e-6, 1.0 / FPS)
+    out = {}
+    for key in set(a) | set(b):
+        va = a[key] if key in a else rest_value(pose, key)
+        vb = b[key] if key in b else rest_value(pose, key)
+        fs = [smooth(t / length) for t in times]
+        vals = [slerp(va, vb, f) if key[1] == "rotation" else va + f * (vb - va) for f in fs]
+        out[key] = (times, np.array(vals, dtype=float))
+    return out
+
+
+def ease_into(pose: Pose, channels, target, length):
+    """Keys added after CHANNELS' end easing every channel from its last value to TARGET's ((node,
+    path) -> value, else its rest value) over LENGTH s, 30 keys a second (`KNOCK`: the get-up's end
+    into his idle)."""
+    end = max(ts[-1] for ts, _ in channels.values())
+    steps = int(round(length * FPS))
+    for key, (times, values) in list(channels.items()):
+        last = values[-1]
+        goal = target[key] if key in target else rest_value(pose, key)
+        add_t = [end + k / FPS for k in range(1, steps + 1)]
+        add_v = [slerp(last, goal, smooth(k / steps)) if key[1] == "rotation" else last + smooth(k / steps) * (goal - last)
+                 for k in range(1, steps + 1)]
+        channels[key] = (np.append(times, add_t), np.vstack([values, add_v]))
+
+
+def plant_channels(pose: Pose, src: Glb, channels):
+    """The plant's channels (`PLANT`): the capture to its blow, that pose held while the sword stands
+    in the ground, then back to the idle's first pose, every channel at 30 keys a second."""
+    slam, stay, rise = PLANT["slam"], PLANT["stay"], PLANT["rise"]
+    base = idle_first(pose, src)
+    times = np.arange(0.0, slam + stay + rise + 1e-6, 1.0 / FPS)
+    out = {}
+    for key, (ts, vs) in channels.items():
+        rot = key[1] == "rotation"
+        at_slam = sample(ts, vs, slam, rot)
+        rest = base.get(key, at_slam)
+        values = []
+        for t in times:
+            if t <= slam:
+                values.append(sample(ts, vs, t, rot))
+            elif t <= slam + stay:
+                values.append(at_slam)
+            else:
+                f = min(1.0, (t - slam - stay) / rise)
+                f = f * f * (3 - 2 * f)
+                values.append(slerp(at_slam, rest, f) if rot else at_slam + f * (rest - at_slam))
+        out[key] = (times, np.array(values, dtype=float))
+    return out
+
+
+def lie_weight(game, t, length):
+    """How far the blade is laid flat (`LIE`) at T of clip GAME (LENGTH s long), 0 to 1, smoothed."""
+    if game == "baron-down":
+        return smooth(t / length)
+    return 1.0 - ramp(t, LIE["lie_until"], LIE["lie_end"])
+
+
+def sword_keys(pose: Pose, keys_at, times, death=False, thrust=False, plant=False, lie=None):
     """The `sword` joint's local translations and rotations at TIMES, the hilt moved into the right
     fist (see the docstring at the top), or with DEATH thrown and planted (`death_move`), or with
-    THRUST its blade pointing ahead (`thrust_move`). KEYS_AT: a time -> that time's keys."""
+    THRUST its blade pointing ahead (`thrust_move`), or with PLANT pointing down into the ground
+    (`plant_weight`), or with LIE (a clip name and the flat direction) laid on the ground
+    (`lie_weight`). KEYS_AT: a time -> that time's keys."""
     rest_world = pose.world({})
     trans, rots = [], []
     i = pose.index["sword"]
@@ -498,6 +720,10 @@ def sword_keys(pose: Pose, keys_at, times, death=False, thrust=False):
             move = death_move(pose, keys_at, t, times[-1])
         elif thrust:
             move = thrust_move(pose, w, thrust_weights(t)[2])
+        elif plant:
+            move = thrust_move(pose, w, plant_weight(t), DOWN)
+        elif lie:
+            move = thrust_move(pose, w, lie_weight(lie[0], t, times[-1]), lie[1])
         else:
             move = hand_move(pose, w)
         local = np.linalg.inv(w(pose.parent[i])) @ (move @ rest_world(i))
@@ -595,13 +821,13 @@ def widen_stride(pose: Pose, channels, k):
         channels[key] = (times, v + np.outer((h - h.mean()) * (k - 1.0), up))
 
 
-def hold_legs(pose: Pose, channels, src: Glb, studio: str, at: float):
-    """The leg joints (LEG_JOINTS) held, over the whole clip, at their pose AT s into the studio's
-    animation STUDIO."""
+def hold_legs(pose: Pose, channels, src: Glb, studio: str, at: float, joints=LEG_JOINTS):
+    """The leg joints (LEG_JOINTS, or JOINTS) held, over the whole clip, at their pose AT s into the
+    studio's animation STUDIO."""
     anim = [a for a in src.json["animations"] if a.get("name") == studio][0]
     for c in anim["channels"]:
         nd, path = c["target"]["node"], c["target"]["path"]
-        if path != "rotation" or src.json["nodes"][nd].get("name") not in LEG_JOINTS:
+        if path != "rotation" or src.json["nodes"][nd].get("name") not in joints:
             continue
         s = anim["samplers"][c["sampler"]]
         times, values = src.accessor(s["input"])[:, 0], src.accessor(s["output"]).astype(float)
@@ -650,23 +876,40 @@ def main() -> int:
             node_ids[name] = len(out.json["nodes"]) - 1
         return node_ids[name]
 
+    spec = {game: (studio, start, end) for game, studio, start, end, _ in CLIPS}
+
+    def knock_clip(game):
+        """The knocked or get-up clip's channels (round 78), the get-up stood at its end."""
+        channels = studio_channels(pose, src, *spec[game])
+        if game in STAND_AT_END:
+            drop, turn = stand_at_end(pose, src, channels)
+            print(f"  {game}: lowered {drop:.2f} m, turned {turn:.0f} degrees")
+        return channels
+
+    # the blade laid flat on the ground (`LIE`): where it points at the knocked clip's end, made level
+    knocked = knock_clip("baron-knocked")
+    blade = hand_move(pose, pose.world({k: vs[-1] for k, (_, vs) in knocked.items()}))[:3, :3] @ BLADE_REST
+    flat = np.array([blade[0], -0.05, blade[2]]) / np.linalg.norm([blade[0], -0.05, blade[2]])
+
     for game, studio, start, end, loop in CLIPS:
         channels = {}   # (node, path) -> (times, values), cut and closed
-        if studio is None:
+        if game == "baron-down":
+            channels = bridge_channels(pose, {k: vs[-1] for k, (_, vs) in knock_clip("baron-knocked").items()},
+                                       {k: vs[0] for k, (_, vs) in knock_clip("baron-get-up").items()}, KNOCK["length"])
+        elif studio is None:
             channels = made_channels(pose, src, game)
+        elif game in STAND_AT_END:
+            channels = knock_clip(game)
+            ease_into(pose, channels, idle_first(pose, src), KNOCK["to_idle"])
         else:
-            anim = by_name[studio]
-            for c in anim["channels"]:
-                s = anim["samplers"][c["sampler"]]
-                nd, path = c["target"]["node"], c["target"]["path"]
-                times, values = cut(src.accessor(s["input"])[:, 0], src.accessor(s["output"]).astype(float), start, end)
-                if loop:
-                    times, values = close_loop(times, values, path == "rotation")
-                channels[(nd, path)] = (times, values)
-            move_root(pose, channels)
+            channels = studio_channels(pose, src, studio, start, end, loop)
         if game in LEGS_FROM:
             hold_legs(pose, channels, src, *LEGS_FROM[game])
-        death = game == "death"
+        if game in COAT_FROM:
+            hold_legs(pose, channels, src, *COAT_FROM[game], joints=COAT_TAILS)
+        if game == "baron-sword-attack-plant":
+            channels = plant_channels(pose, src, channels)
+        death = game == "baron-death"
         if death:
             # held at its last pose to the end of the sword's fall
             for key, (times, values) in list(channels.items()):
@@ -709,7 +952,9 @@ def main() -> int:
                 continue
             kind = "VEC4" if path == "rotation" else "VEC3"
             add(name, path, times, values, kind)
-        trans, rots = sword_keys(pose, keys_at, all_times, death, game == "slash")
+        trans, rots = sword_keys(pose, keys_at, all_times, death, game == "baron-sword-attack-4",
+                                 game == "baron-sword-attack-plant",
+                                 (game, flat) if game in ("baron-down", "baron-get-up") else None)
         add("sword", "translation", all_times, trans, "VEC3")
         add("sword", "rotation", all_times, rots, "VEC4")
         span = [0.0, float(all_times[-1])]

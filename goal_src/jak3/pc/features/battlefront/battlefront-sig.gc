@@ -1,0 +1,1162 @@
+;;-*-Lisp-*-
+(in-package goal)
+
+;; name: battlefront-sig.gc
+;; name in dgo: battlefront-sig
+;; dgos: GAME
+
+#|
+  Battlefront mod -- Sig (Sieg in French, the author's name for him), the Freedom League's second
+  special character (round 70, the author's wishes). Jak 2's Sig of his missions beside Jak
+  (sig-lod0, ATE.DGO), made at install from the player's Jak 2 disc (custom_assets/jak3/models/
+  models.jsonc bf-sig: his own clips, the ones listed there) and baked into both war zones' levels
+  (the ports' custom_models, as Krew). The player's only: no champion.
+
+  He moves himself as the other special characters (`bf-own-mover?`, `bf-baron-step`, Jak hidden
+  where he stands, his pad `*bf-baron-pad*`):
+  - R1 held: the red gun 1's scatter blast from his gun's muzzle (`gun-red-shot`, the game's own: a
+    short cone that strikes every foe in it), its flash and beam tinted purple during a battle
+    (battlefront.gc `bf-battle-parts!`), the gun's own cone and sound (`bf-sig-red-look`), on his
+    upper body over his legs' clip.
+  - R2, his gauge full: held, he charges his gun crouched as the Peace Maker charges (the dark gun
+    1's growing ball at his muzzle, its sound); let go, a dark ball flies at the crosshair and bursts
+    where it meets something, striking the foe nearest the burst then, every 0.1 s, the next nearest,
+    each with the Peace Maker's lightning from the first: up to BF_SIG_BLAST_MAX at a full charge.
+    His gauge then empty, the dark ammo refills it: a third a pickup (round 77, the author's wish;
+    in time and with dark eco until then), as a purple bar top right (battlefront.gc).
+  - R1's shots come from a magazine of BF_SIG_MAG (round 73, `*bf*` mag BF_WEAPON_SIG), reloaded
+    from Jak's red ammo (BF_SIG_SHOTS a life, the fallen units' red ammo refilling it): Triangle, or
+    R1 on an empty one, plays his reload (sig-reload, round 74: his gun lowered, looked at, slapped,
+    raised, from Jak 2's gun fix) on his upper body, walking or running; the gun HUD shows the red gun 1, its magazine and reserve,
+    and his grenades beside it (battlefront.gc, round 72).
+  - L2: three grenades (Ashelin's `bf-lob`) thrown ahead side by side, three of his BF_SIG_GRENADES
+    (`*bf*` rockets, round 72); held, they go farther (round 77): BF_SIG_VOLLEY_NEAR at a tap, up to
+    BF_SIG_VOLLEY_FAR held BF_SIG_VOLLEY_CHARGE, thrown as L2 is let go.
+  - Square: a blow with his gun, lunging as Jak punches (his lunge, 3 m), that knocks the foes
+    before him away; on his upper body over his legs' clip since round 73, so he strikes walking or
+    running and runs on after the lunge.
+  - Circle: a full turn swinging his gun, Jak's spin kick's reach around him; in the air too (X then
+    Circle, or both at once: round 72), his fall slowed meanwhile. Both blows strike all along their
+    stroke, as Jak's, each foe once (round 72).
+  - X: a jump higher than any other class's.
+  The gun sounds are the mod's copies in the common bank (models.jsonc "sounds", round 71): the
+  stock ones live in their guns' mode banks, silent unless Jak held that gun.
+|#
+
+;; DECOMP BEGINS
+
+;; His clips (models.jsonc bf-sig "clips", after the skeleton and the mesh): Jak 2's, at 30 keys a
+;; second (game.gp build-actor :framerate 30), which the game plays at twice their pace at rate 1
+;; (build-actor gives every clip speed 1): BF_SIG_PACE is their own pace.
+(defconstant BF_SIG_CLIP_IDLE 2)        ;; sig-ready0: his gun held ready
+(defconstant BF_SIG_CLIP_WALK 3)        ;; sig-walk (3.45 m/s at its pace)
+(defconstant BF_SIG_CLIP_RUN 4)         ;; sig-chased-run0, his sprint (12.7 m/s at its pace)
+(defconstant BF_SIG_CLIP_JUMP_UP 5)     ;; sig-standing-jump-wind-up
+(defconstant BF_SIG_CLIP_JUMP_AIR 6)    ;; sig-standing-jump-in-air
+(defconstant BF_SIG_CLIP_JUMP_LAND 7)   ;; sig-standing-jump-land
+(defconstant BF_SIG_CLIP_SHOOT 8)       ;; sig-upper-shoot: his upper body, over his legs' clip
+(defconstant BF_SIG_CLIP_BLAST 9)       ;; sig-blast-forward: his gun fired from the hip, his whole body
+(defconstant BF_SIG_CLIP_CHARGE_IN 10)  ;; sig-charge-to-crouch
+(defconstant BF_SIG_CLIP_CHARGE 11)     ;; sig-charge0: crouched, charging, a loop
+(defconstant BF_SIG_CLIP_WHIP 12)       ;; sig-whip-forward: a blow with his gun
+(defconstant BF_SIG_CLIP_HIT 13)        ;; sig-yellow-hit-forward0
+(defconstant BF_SIG_CLIP_DEATH 14)      ;; sig-die-in-place0
+(defconstant BF_SIG_CLIP_SPIN 15)       ;; sig-whip-left: his gun swung to his left, played as he turns (round 71)
+(defconstant BF_SIG_CLIP_RELOAD 16)     ;; sig-reload: his gun lowered, looked at, slapped, raised (round 74, models.jsonc made_clips)
+;; his knockdown (round 77, battlefront-baron.gc `bf-knock-step`; models.jsonc made_clips)
+(defconstant BF_SIG_CLIP_KNOCKED 17)    ;; sig-knocked: thrown back (Jak 2's sig-hard-hit0)
+(defconstant BF_SIG_CLIP_DOWN 18)       ;; sig-down: down on his back
+(defconstant BF_SIG_CLIP_UP 19)         ;; sig-get-up: up again
+(defconstant BF_SIG_PACE 0.5)
+
+;; His joints (node = the rip's joint + 1): his gun's muzzle (`blast`); his upper body for the clips
+;; on it (a joint's bit is its node minus 1: chest to helmet, arms, plates, gun, muzzle, fingers,
+;; chest plate)
+(defconstant BF_SIG_MUZZLE_NODE 24)
+(defconstant BF_SIG_UPPER #x3ffc00fffff0)
+
+(defconstant BF_SIG_RUN (meters 12))         ;; his run
+(defconstant BF_SIG_AIM_WALK (meters 4))     ;; while he fires or charges
+(defconstant BF_SIG_RUN_GROUND (meters 12.7)) ;; his run's clip covers this at its pace (no foot sliding)
+(defconstant BF_SIG_WALK_GROUND (meters 3.45))
+(defconstant BF_SIG_ACCEL (meters 60))
+(defconstant BF_SIG_DECEL (meters 70))
+(defconstant BF_SIG_YAW_RATE (degrees 720))  ;; how fast he turns, a second
+(defconstant BF_SIG_JUMP (meters 7.5))       ;; higher than any other class's (the author's wish: the Baron 6, Ashelin 4.5)
+(defconstant BF_SIG_LAND_TIME (seconds 0.3))
+(defconstant BF_SIG_HURT_TIME (seconds 0.4)) ;; his hit clip (0.4 s at its pace) as a move
+;; R1: the red gun 1's shot
+(defconstant BF_SIG_FIRE_GAP (seconds 1.2)) ;; between two shots (round 77, the author's wish: slower; 0.55 s until then)
+(defconstant BF_SIG_FIRE_SHOW (seconds 0.45)) ;; he faces his aim this long after a shot
+;; R2: his charged blast
+(defconstant BF_SIG_CHARGE_TIME (seconds 1))   ;; a full charge
+(defconstant BF_SIG_BALL_SPEED (meters 80))
+(defconstant BF_SIG_BALL_REACH (meters 80))
+(defconstant BF_SIG_BLAST_RADIUS (meters 14))  ;; the foes this near its burst
+(defconstant BF_SIG_BLAST_MAX 10)              ;; struck at a full charge (the author's wish); 1 at none
+(defconstant BF_SIG_CHAIN_GAP (seconds 0.1))   ;; between two of them
+(defconstant BF_DMG_SIG_BLAST 30.0)
+;; L2: three grenades
+(defconstant BF_SIG_VOLLEY_GAP (seconds 6))
+(defconstant BF_SIG_VOLLEY_SIDE (meters 7))    ;; the two outer ones this far either side of the middle one (round 77; 30 degrees either side at 14 m until then, the author's wishes: 160 in round 70, 60 at most in round 71)
+;; their range (round 77, the author's wish: L2 held throws them farther, up to a limit): BF_SIG_VOLLEY_NEAR
+;; at a tap, BF_SIG_VOLLEY_FAR once held BF_SIG_VOLLEY_CHARGE (14 m always until then)
+(defconstant BF_SIG_VOLLEY_NEAR (meters 10))
+(defconstant BF_SIG_VOLLEY_FAR (meters 30))
+(defconstant BF_SIG_VOLLEY_CHARGE (seconds 1.5))
+;; their flight (round 73, the author's wish: lobbed higher): 1.1 s at 14 m, their arc's top 4.5 m over
+;; their line (`bf-lob-throw-timed`; 0.45 s and 0.8 m until then); since round 77 as the square root of
+;; their range, their arc as high for each
+(defconstant BF_SIG_VOLLEY_FLIGHT 1.1)
+(defconstant BF_SIG_VOLLEY_FLIGHT_AT (meters 14))
+;; Square: his gun's blow. Round 71 (the author's wish: his blows' reach as Jak's): Jak's punch, its
+;; lunge (as Ashelin's: 30 m/s at once, slowing to 1/e every 0.07 s, 3 m in its 0.35 s) and its two
+;; spheres (battlefront-baron.gc BF_JAK_PUNCH_*), the second on his gun's muzzle where Jak's is on
+;; his forearm; round 70's sphere of 2.2 m 1.8 m before him struck no foe in some tests. Since round
+;; 72 (the author's wish again: Jak's reach) it strikes all along Jak's punch, from BF_SIG_BLOW_FROM
+;; to BF_SIG_LUNGE_TIME, as his collision does (measured, scenario 149), not once 0.2 s in: a foe
+;; whose spheres the lunge's spheres sweep is struck, once
+(defconstant BF_SIG_WHIP_TIME (seconds 0.45))  ;; its clip (0.8 s) at 1.8 times its pace
+(defconstant BF_SIG_BLOW_FROM 0.05)            ;; seconds: his blows strike from then
+(defconstant BF_SIG_WHIP_RATE 0.9)
+(defconstant BF_SIG_LUNGE (meters 30))
+(defconstant BF_SIG_LUNGE_SLOW 0.07)           ;; seconds
+(defconstant BF_SIG_LUNGE_TIME 0.35)           ;; seconds: Jak's punch's length
+(defconstant BF_DMG_SIG_WHIP 20.0)
+;; Circle: his gun swung around him (round 71, the author's wish): sig-whip-left over BF_SIG_SPIN_TIME
+;; while he turns once in BF_SIG_SPIN_TURN (Jak's spin kick strikes for 0.38 s), Jak's spin kick's
+;; sphere (BF_JAK_SPIN_*) all along the turn (round 72; once 0.2 s in until then). In the air (round
+;; 72, the author's wish) his fall slowed to BF_SIG_AIRSPIN_FALL of his gravity, as the Baron's air spin
+(defconstant BF_SIG_SPIN_TIME (seconds 0.5))
+(defconstant BF_SIG_SPIN_RATE 0.67)            ;; its clip (0.67 s at its pace) over the move
+(defconstant BF_SIG_SPIN_TURN 0.4)             ;; seconds
+(defconstant BF_SIG_AIRSPIN_FALL 0.3)
+(defconstant BF_DMG_SIG_SPIN 18.0)             ;; as Ashelin's spinning kick
+(defconstant BF_SIG_VOLLEY_COST 3)             ;; grenades a volley (round 72)
+;; R1's magazine (round 73, the author's wish: 10 rounds and a reload)
+(defconstant BF_SIG_MAG 10)
+(defconstant BF_SIG_RELOAD_RATE 0.8)            ;; his reload clip's speed: 1.6 times his pace (BF_SIG_PACE), its 1.97 s in 1.23 s
+(defconstant BF_SIG_RELOAD_TIME (seconds 1.25)) ;; his reload clip at that speed (round 74; 0.85 s, Jak 2's gun slap alone, until then)
+(defconstant BF_SIG_RELOAD_AT (seconds 0.85))   ;; the rounds go in then, his right hand slapped on the gun
+
+
+;; his art group (build-actor: the skeleton, a merc placeholder, then the rip's clips)
+(def-art-elt bf-sig-ag bf-sig-lod0-jg 0)
+(def-art-elt bf-sig-ag bf-sig-lod0-mg 1)
+(def-art-elt bf-sig-ag bf-sig-idle-ja 2)
+
+(defskelgroup skel-bf-sig bf-sig bf-sig-lod0-jg bf-sig-idle-ja
+              ((bf-sig-lod0-mg (meters 999999)))
+              :bounds (static-spherem 0 3 0 5.5)
+              :origin-joint-index 3
+              )
+
+;; For the tests: his shots and their cones, blasts and their foes struck, volleys, blows.
+(deftype bf-sig-ref (structure)
+  ((shots    int32)
+   (cones    int32)  ;; red gun 1 cones drawn (round 71)
+   (blasts   int32)
+   (struck   int32)  ;; foes his last blast struck
+   (charge   float)  ;; the last blast's charge, 0 to 1
+   (volleys  int32)
+   (whips    int32)
+   (spins    int32)  ;; Circle's blows (round 71)
+   (knocked  int32)  ;; foes his blows struck
+   (reloads  int32)  ;; his reloads (round 73)
+   (lob-dist float)  ;; his last volley's range (round 77)
+   (burst    vector :inline) ;; where his last blast burst
+   )
+  )
+
+(define *bf-sig* (new 'static 'bf-sig-ref))
+
+;; ---------------------------------------------------------------------------------------------
+;; His charged blast: the Peace Maker's ball and its lightning
+;; ---------------------------------------------------------------------------------------------
+
+(defun bf-sig-ball-look ((at vector) (size float))
+  "A frame of the dark gun 1's ball at AT, SIZE of a full one (0 to 1): three of its parts
+   (gun-part.gc group-gun-dark-shot-trail: 259 its ring, 260 and 261 its glows) sized as
+   gun-dark-shot's projectile-method-25 sizes them, launched once. Not its lightning strands (258):
+   their function reads the launching process's position through the particle's launch key, which
+   a plain launch has none of (round 70's first test: the game stopped at the charge)."
+  (set! (-> *part-id-table* 260 init-specs 2 initial-valuef) (lerp 409.6 9216.0 size))
+  (set! (-> *part-id-table* 260 init-specs 8 initial-valuef) (lerp 0.0 32.0 size))
+  (set! (-> *part-id-table* 261 init-specs 2 initial-valuef) (lerp 409.6 32768.0 size))
+  (set! (-> *part-id-table* 261 init-specs 8 initial-valuef) (lerp 0.0 16.0 size))
+  (set! (-> *part-id-table* 259 init-specs 2 initial-valuef) (lerp 409.6 8192.0 size))
+  (launch-particles (-> *part-id-table* 259) at)
+  (launch-particles (-> *part-id-table* 260) at)
+  (launch-particles (-> *part-id-table* 261) at)
+  (none)
+  )
+
+;; The foes a blast strikes, nearest first (`bf-sig-blast-foes`).
+(deftype bf-sig-foes (structure)
+  ((foe   handle 16)
+   (dist  float 16)
+   (count int32)
+   )
+  )
+
+(define *bf-sig-foes* (new 'static 'bf-sig-foes))
+
+(defun bf-sig-blast-foes ((at vector) (most int))
+  "The Krimzon Guard's units within BF_SIG_BLAST_RADIUS of AT (`bf-foe?` of the Freedom League),
+   the MOST nearest, nearest first, into `*bf-sig-foes*`. Returns their count."
+  (let ((probe (vector-copy! (new 'stack-no-clear 'vector) at))
+        (shapes (new 'stack-no-clear 'array 'collide-shape 128))
+        (list *bf-sig-foes*)
+        )
+    (set! (-> list count) 0)
+    (set! (-> probe w) BF_SIG_BLAST_RADIUS)
+    (countdown (i (fill-actor-list-for-box *actor-hash* probe shapes 128))
+      (let ((shape (as-type (-> shapes i) collide-shape)))
+        (when shape
+          (let ((proc (-> shape process)))
+            (when (and (bf-foe? proc BF_TEAM_FF) (!= proc *target*))
+              (let ((d (vector-vector-distance (-> (the-as process-drawable proc) root trans) at))
+                    (h (process->handle proc))
+                    (dup? #f)
+                    )
+                (dotimes (k (-> list count))
+                  (if (= (-> list foe k) h)
+                      (set! dup? #t)
+                      )
+                  )
+                (when (and (not dup?) (< d BF_SIG_BLAST_RADIUS))
+                  ;; insert it in order, the farthest one falling off past MOST
+                  (let ((k (-> list count)))
+                    (while (and (> k 0) (< d (-> list dist (+ k -1))))
+                      (when (< k most)
+                        (set! (-> list foe k) (-> list foe (+ k -1)))
+                        (set! (-> list dist k) (-> list dist (+ k -1)))
+                        )
+                      (+! k -1)
+                      )
+                    (when (< k most)
+                      (set! (-> list foe k) h)
+                      (set! (-> list dist k) d)
+                      (if (< (-> list count) most)
+                          (+! (-> list count) 1)
+                          )
+                      )
+                    )
+                  )
+                )
+              )
+            )
+          )
+        )
+      )
+    (-> list count)
+    )
+  )
+
+;; Round 73 (the author's report: the blast's sound and its look on the foes are not the Peace
+;; Maker's): each foe struck crackles as the dark gun 1's do (gun-dark-shot.gc impact :trans), its
+;; lightning drawn again every 0.05 s, not once.
+(defconstant BF_SIG_SOUND_TIME (seconds 2.5)) ;; the blast's process lives this long after its burst
+(defconstant BF_SIG_SHOCK_MIN (seconds 0.35)) ;; the stock's: at least this long
+(defconstant BF_SIG_SHOCK_MAX (seconds 2))    ;; and while it is hit, knocked or dead, this long at most (the stock 5 s)
+
+(defun bf-sig-shock ((src process-focusable) (foe process-focusable))
+  "The Peace Maker's shock on FOE, as gun-dark-shot.gc's impact draws it on each enemy of its
+   chain: a process under FOE that, every 0.05 s, draws the thick bolt from SRC to it
+   (`process-drawable-shock-effect-bullseye`, lightning spec 16, its sparks; none when SRC is #f or
+   FOE itself) and its body's thin arcs (`process-drawable-shock-effect-replace`, spec 15), for at
+   least BF_SIG_SHOCK_MIN and on while FOE is hit, knocked or dead, BF_SIG_SHOCK_MAX at most. It ends
+   with FOE (a child process)."
+  (process-spawn-function
+    process
+    (lambda :behavior process
+      ((src-h handle))
+      ;; more stack than a spawned function's 256 bytes kept at each suspend (`bf-chain-shock`)
+      (stack-size-set! (-> self main-thread) 512)
+      (let ((t0 (current-time))
+            (last (the-as time-frame 0))
+            (done? #f)
+            )
+        (while (not done?)
+          (let ((foe (as-type (ppointer->process (-> self parent)) process-focusable)))
+            (cond
+              ((or (not foe)
+                   (time-elapsed? t0 BF_SIG_SHOCK_MAX)
+                   (logtest? (-> foe draw status) (draw-control-status no-draw no-draw-temp))
+                   (and (time-elapsed? t0 BF_SIG_SHOCK_MIN)
+                        (not (focus-test? foe dead hit))
+                        (not (and (-> foe next-state) (= (-> foe next-state name) 'knocked)))
+                        )
+                   )
+               (set! done? #t)
+               )
+              ((time-elapsed? last (seconds 0.05))
+               (set-time! last)
+               (let ((src (as-type (handle->process src-h) process-focusable)))
+                 (if (and src (!= src foe))
+                     (process-drawable-shock-effect-bullseye
+                       src
+                       foe
+                       (-> *lightning-spec-id-table* 16)
+                       lightning-probe-callback
+                       (-> *part-id-table* 665)
+                       (-> *part-id-table* 255)
+                       (-> *part-id-table* 257)
+                       )
+                     )
+                 )
+               (process-drawable-shock-effect-replace
+                 foe
+                 (-> *lightning-spec-id-table* 15)
+                 lightning-probe-callback
+                 0
+                 0
+                 40960.0
+                 )
+               )
+              )
+            )
+          (suspend)
+          )
+        )
+      )
+    (if src (process->handle src) (the-as handle #f))
+    :name "bf-sig-shock"
+    :to foe
+    )
+  (none)
+  )
+
+(defun bf-sig-blast! ((from vector) (to vector) (charge float))
+  "His charged blast let go (R2): a dark ball from FROM toward TO, BF_SIG_BALL_SPEED, bursting where
+   it meets the scenery or a unit, or at TO: the Peace Maker's burst (group-jak-peacemaker-shot-hit,
+   the sound explosion, heard across the battle), then the foes nearest it (`bf-sig-blast-foes`,
+   1 + 9 times CHARGE of them, BF_SIG_BLAST_MAX at a full one) struck one after the other every BF_SIG_CHAIN_GAP for
+   BF_DMG_SIG_BLAST (`bf-send-attack-mode`, Jak's: an explosion's knock), each but the first with the
+   Peace Maker's lightning from the first (gun-dark-shot.gc's impact:
+   `process-drawable-shock-effect-bullseye`, lightning spec 16) and its shock on it. A process of its
+   own: `process-spawn-function` runs it from the next frame on, when a vector on the caller's
+   stack is gone (round 70's test: the game stopped at the first blast), so FROM goes as its three
+   numbers; TO is read then (the crosshair's point, a global).
+   Round 73 (the author's report): its burst sounds as the Peace Maker's, the dark gun 1's own
+   streamed explosion (pmkrxplo, queued as the shot leaves as gun-dark-shot.gc queues it, played if
+   ready at the burst, else the stock's fallback: explosion at pitch 2.5), and each foe crackles as
+   long as the stock's do (`bf-sig-shock`). The process lives on BF_SIG_SOUND_TIME for the sound."
+  (process-spawn-function
+    process
+    (lambda :behavior process ((fx float) (fy float) (fz float) (to vector) (charge float))
+      ;; more than a spawned function's 256 bytes kept at each suspend (battlefront-player.gc
+      ;; `bf-avatar-nova`), set before anything else is allocated
+      (stack-size-set! (-> self main-thread) 1024)
+      (let* ((pos (new 'stack-no-clear 'vector))
+             (dir (new 'stack-no-clear 'vector))
+             (step (new 'stack-no-clear 'vector))
+             (most (min BF_SIG_BLAST_MAX (+ 1 (the int (* 9.0 charge)))))
+             (hit? #f)
+             (left 0.0)
+             ;; the Peace Maker's explosion, streamed: queued now (gun-dark-shot.gc init-proj-settings!)
+             (snd (add-process *gui-control* self (gui-channel gun) (gui-action queue) "pmkrxplo" -99.0 0))
+             )
+        (sound-params-set! *gui-control* snd #t 50 150 11 -1.0)
+        (set-vector! pos fx fy fz 1.0)
+        (vector-! dir to pos)
+        (set! left (fmin BF_SIG_BALL_REACH (vector-length dir)))
+        (vector-normalize! dir 1.0)
+        (sound-play "bf-pmkr-fire" :position pos)
+        ;; its flight
+        (while (and (not hit?) (< 0.0 left))
+          (let ((len (fmin left (* BF_SIG_BALL_SPEED (seconds-per-frame)))))
+            (vector-float*! step dir len)
+            (let ((t (bf-baron-probe pos step (meters 0.5))))
+              (vector+float*! pos pos step t)
+              (if (< t 1.0)
+                  (set! hit? #t)
+                  )
+              )
+            ;; a unit in its way
+            (when (and (not hit?) (> (bf-sig-blast-foes pos 1) 0) (< (-> *bf-sig-foes* dist 0) (meters 2.5)))
+              (set! hit? #t)
+              )
+            (set! left (- left len))
+            )
+          (bf-sig-ball-look pos 1.0)
+          (suspend)
+          )
+        ;; its burst
+        (vector-copy! (-> *bf-sig* burst) pos)
+        (vector-copy! (-> *launch-matrix* trans) pos)
+        (part-tracker-spawn part-tracker :to *entity-pool* :group group-jak-peacemaker-shot-hit)
+        ;; its sound (round 73): the streamed one when it is in, else the stock's fallback, heard across
+        ;; the battle (`bf-blast-sound`, round 71)
+        (cond
+          ((= (get-status *gui-control* snd) (gui-status ready))
+           (set-action! *gui-control* (gui-action play) snd (gui-channel none) (gui-action none)
+                        (the-as string #f) (the-as (function gui-connection symbol) #f) (the-as process #f)
+                        )
+           )
+          (else
+            (set-action! *gui-control* (gui-action stop) snd (gui-channel none) (gui-action none)
+                         (the-as string #f) (the-as (function gui-connection symbol) #f) (the-as process #f)
+                         )
+            (bf-blast-sound (static-sound-spec "explosion" :group 0 :pitch-mod 3810 :fo-min 20 :fo-max 100) pos)
+            )
+          )
+        (let ((n (bf-sig-blast-foes pos most))
+              (foes (new 'stack-no-clear 'array 'handle 16))
+              )
+          (dotimes (k n)
+            (set! (-> foes k) (-> *bf-sig-foes* foe k))
+            )
+          (set! (-> *bf-sig* struck) n)
+          (set! (-> *bf-sig* charge) charge)
+          ;; one after the other, the lightning from the first
+          (dotimes (k n)
+            (let ((foe (as-type (handle->process (-> foes k)) process-focusable))
+                  (first (as-type (handle->process (-> foes 0)) process-focusable))
+                  )
+              (when foe
+                ;; the Peace Maker's crackle on it, its bolt from the first (round 73, `bf-sig-shock`)
+                (bf-sig-shock first foe)
+                (bf-send-attack-mode foe BF_DMG_SIG_BLAST (penetrate touch explode) 'explode)
+                )
+              )
+            (let ((t0 (current-time)))
+              (until (time-elapsed? t0 BF_SIG_CHAIN_GAP)
+                (suspend)
+                )
+              )
+            )
+          )
+        ;; alive while its streamed sound plays (a sound's process going stops it)
+        (let ((t0 (current-time)))
+          (until (time-elapsed? t0 BF_SIG_SOUND_TIME)
+            (suspend)
+            )
+          )
+        )
+      )
+    (-> from x)
+    (-> from y)
+    (-> from z)
+    to
+    charge
+    :name "bf-sig-blast"
+    :to *entity-pool*
+    )
+  (+! (-> *bf-sig* blasts) 1)
+  (none)
+  )
+
+;; ---------------------------------------------------------------------------------------------
+;; His shots, his grenades, his blow
+;; ---------------------------------------------------------------------------------------------
+
+(defbehavior bf-sig-aim-dir bf-avatar ((from vector) (out vector))
+  "Into OUT: the unit direction from FROM to the crosshair's point (`*bf*` aim), his facing when the
+   point is too near or behind him. Returns OUT."
+  (let ((ahead (new 'stack-no-clear 'vector)))
+    (set-vector! ahead (sin (-> self yaw)) 0.0 (cos (-> self yaw)) 1.0)
+    (vector-! out (-> *bf* aim) from)
+    (if (or (< (vector-length out) (meters 2)) (< (vector-dot (vector-normalize-copy! (new 'stack-no-clear 'vector) out 1.0) ahead) 0.3))
+        (vector-copy! out ahead)
+        )
+    (vector-normalize! out 1.0)
+    )
+  out
+  )
+
+(defbehavior bf-sig-red-look bf-avatar ((from vector) (dir vector))
+  "The red gun 1's own look at his shot (round 71, the author's report: his shot lacked it), as
+   gun-red-shot.gc `gun-fire-red-1` draws Jak's: its dark shards at the muzzle FROM (part 216,
+   turned his way) and its cone along DIR (skel-gun-red-cone, of Jak's gun art: a manipy playing its
+   idle once), when the cone's middle 6 m ahead is in view and farther than 6 m from the camera,
+   narrowed when the camera stands ahead of the muzzle within 8 m. The cone keeps its own pale red:
+   it is drawn unlit, its vertex colors on a white texture, and a model's color-mult and
+   color-emissive scale and add to its lights alone (drawable.gc; scenario 187: no tint showed).
+   Returns nothing."
+  (let ((spec (get-field-spec-by-id (-> *part-id-table* 216) (sp-field-id spt-rotate-y))))
+    (if spec
+        (set! (-> spec initial-valuef) (-> self yaw))
+        )
+    )
+  (launch-particles (-> *part-id-table* 216) from)
+  (let ((mid (vector+*! (new 'stack-no-clear 'vector) from dir 24576.0))
+        (sg (the-as skeleton-group (art-group-get-by-name *level* "skel-gun-red-cone" (the-as (pointer level) #f))))
+        )
+    (set! (-> mid w) 24576.0)
+    (when (and sg (sphere-in-view-frustum? (the-as sphere mid)) (< 24576.0 (vector-vector-distance mid (math-camera-pos))))
+      (let ((cone (process-spawn manipy :init manipy-init from (-> *target* entity) sg #f 0 :name "manipy" :to self :stack-size #x20000)))
+        (when cone
+          (let ((m (the-as manipy (-> cone 0)))
+                (ahead (vector-dot dir (vector-! (new 'stack-no-clear 'vector) from (math-camera-pos))))
+                (near (vector-vector-xz-distance from (math-camera-pos)))
+                )
+            (send-event m 'anim-mode 'play1)
+            (send-event m 'anim "idle")
+            (forward-up->quaternion (-> m root quat) dir *up-vector*)
+            (when (and (< ahead 0.0) (< near 32768.0))
+              (set! (-> m root scale z) (lerp-scale 0.2 1.0 (fabs near) 20480.0 32768.0))
+              (set! (-> m root scale x) (-> m root scale z))
+              )
+            (+! (-> *bf-sig* cones) 1)
+            )
+          )
+        )
+      )
+    )
+  (none)
+  )
+
+(defbehavior bf-sig-fire bf-avatar ()
+  "R1: the red gun 1's scatter blast from his muzzle toward the crosshair (`gun-red-shot`, the game's:
+   its cone strikes every foe in it, its flash and beam; its points `bf-attack-damage`
+   BF_DMG_SIG_SHOT), the gun's own look (`bf-sig-red-look`) and sound (bf-red-fire, round 71: the
+   shot's own red-shot-fire is in the red gun 1's mode bank alone), a round of his magazine spent
+   (round 73), his shooting clip on his upper body."
+  (let* ((from (bf-joint-pos self BF_SIG_MUZZLE_NODE (new 'stack-no-clear 'vector)))
+         (dir (bf-sig-aim-dir from (new 'stack-no-clear 'vector)))
+         )
+    (process-spawn gun-red-shot from dir :name "gun-red-shot" :to self)
+    (bf-sig-red-look from dir)
+    )
+  ;; a round of his magazine (round 73; one of his red ammo in round 72)
+  (+! (-> *bf* mag BF_WEAPON_SIG) -1)
+  (sound-play "bf-red-fire")
+  (bf-avatar-top-play BF_SIG_CLIP_SHOOT 0.0 -1.0 BF_SIG_PACE #t)
+  (set-time! (-> self fire-time))
+  (set! (-> self shoot-until) (+ (current-time) BF_SIG_FIRE_SHOW))
+  (+! (-> *bf-sig* shots) 1)
+  (bf-combat!)
+  (none)
+  )
+
+(defbehavior bf-sig-volley bf-avatar ((dist float))
+  "L2 let go: three grenades (`bf-lob-throw-timed`, Ashelin's, lobbed high) from his muzzle, landing
+   DIST from it along the camera's heading, which he turns to at once, the outer two
+   BF_SIG_VOLLEY_SIDE either side of the middle one, on the ground he stands on, in a flight of
+   BF_SIG_VOLLEY_FLIGHT at BF_SIG_VOLLEY_FLIGHT_AT, as the square root of DIST past it (round 77: DIST
+   from how long L2 was held, `bf-sig-update`; 14 m always until then); three of his grenades spent
+   (round 72) (the author's wishes: side by side, not one behind the other); his shooting clip on his
+   upper body, the red gun 1's sound (bf-red-fire). Their blasts sound as the rockets'
+   (`bf-rocket-burst`)."
+  (set! (-> self yaw) (-> *bf* view-yaw))
+  (let ((from (bf-joint-pos self BF_SIG_MUZZLE_NODE (new 'stack-no-clear 'vector)))
+        (yaw (-> *bf* view-yaw))
+        (flight (* BF_SIG_VOLLEY_FLIGHT (sqrtf (/ dist BF_SIG_VOLLEY_FLIGHT_AT))))
+        )
+    (dotimes (k 3)
+      (let ((side (* (the float (+ k -1)) BF_SIG_VOLLEY_SIDE))
+            (to (vector-copy! (new 'stack-no-clear 'vector) from))
+            )
+        ;; DIST ahead, SIDE to his right (the heading's right: x cos, z -sin)
+        (set! (-> to y) (-> self root trans y))
+        (+! (-> to x) (+ (* dist (sin yaw)) (* side (cos yaw))))
+        (+! (-> to z) (- (* dist (cos yaw)) (* side (sin yaw))))
+        (bf-lob-throw-timed *target* from to flight)
+        )
+      )
+    )
+  (bf-avatar-top-play BF_SIG_CLIP_SHOOT 0.0 -1.0 BF_SIG_PACE #t)
+  (sound-play "bf-red-fire")
+  (+! (-> *bf* rockets) (- BF_SIG_VOLLEY_COST))
+  (set-time! (-> self rocket-time))
+  (set! (-> self shoot-until) (+ (current-time) BF_SIG_FIRE_SHOW))
+  (+! (-> *bf-sig* volleys) 1)
+  (set! (-> *bf-sig* lob-dist) dist)
+  (bf-combat!)
+  (none)
+  )
+
+;; How far his volley's range has charged (round 77, `bf-sig-update`).
+(defbehavior bf-sig-lob-charge bf-avatar ()
+  "0 to 1 over BF_SIG_VOLLEY_CHARGE since L2 went down (`lob-time`), 0 while it is up."
+  (if (zero? (-> self lob-time))
+      0.0
+      (fmin 1.0 (/ (the float (- (current-time) (-> self lob-time))) (the float BF_SIG_VOLLEY_CHARGE)))
+      )
+  )
+
+;; Round 78 (the author's wish): while L2 is held, the red gun 2's charge at his muzzle, its sparks
+;; (group-red-2-charge, gun-part.gc) and its sound (bf-red2-charge, the stock red2-charge copied out
+;; of its mode bank: models.jsonc). The stock charge's part tracker follows Jak's gun
+;; (`part-tracker-move-to-target-gun`); his follows `*bf-sig-fx-at*`, his muzzle each frame.
+(define *bf-sig-fx-at* (new 'static 'vector))
+
+(defun bf-sig-fx-follow ((tracker part-tracker))
+  "The callback of his L2 charge's part tracker, every frame: the tracker put at `*bf-sig-fx-at*`
+   (`bf-sig-hold-look` sets it to his muzzle). Three of the group's five parts converge on, or follow,
+   Jak's gun muzzle (`*target*` gun `fire-point`, gun-part.gc `birth-func-converge`,
+   `sparticle-red-2-converge`, `sparticle-track-gun-joint-player-y`), which Jak's put-away gun no
+   longer updates: set to his muzzle too, or that glow hangs where Jak's gun last was (run r78-220).
+   No return value."
+  (vector-copy! (-> tracker root trans) *bf-sig-fx-at*)
+  (if *target*
+      (vector-copy! (-> *target* gun fire-point) *bf-sig-fx-at*)
+      )
+  (none)
+  )
+
+(defbehavior bf-sig-hold-look bf-avatar ((on? symbol))
+  "Every frame of his update (round 78): ON? (L2 held, his volley's range charging), the red gun 2's
+   charge at his muzzle: its part tracker spawned the first frame (`fx`, a child of his) and kept on
+   his muzzle (`bf-sig-fx-follow`), its sound on his `loop-id` (free while L2 is held: R2's charge
+   drops the hold). Off, both stopped once. No return value."
+  (cond
+    (on?
+     (bf-joint-pos self BF_SIG_MUZZLE_NODE *bf-sig-fx-at*)
+     (when (not (handle->process (-> self fx)))
+       (set! (-> self loop-id) (new-sound-id))
+       (vector-copy! (-> *launch-matrix* trans) *bf-sig-fx-at*)
+       (set! (-> self fx)
+             (ppointer->handle (part-tracker-spawn
+                                 part-tracker
+                                 :to self
+                                 :group group-red-2-charge
+                                 :callback (the-as (function part-tracker vector) bf-sig-fx-follow)
+                                 )
+                               )
+             )
+       )
+     (sound-play "bf-red2-charge" :id (-> self loop-id) :position *bf-sig-fx-at*)
+     )
+    ((handle->process (-> self fx))
+     (send-event (handle->process (-> self fx)) 'die)
+     (set! (-> self fx) (the-as handle #f))
+     (sound-stop (-> self loop-id))
+     )
+    )
+  (none)
+  )
+
+;; The foes his blow in progress struck (round 72: a blow tested every frame of its stroke strikes
+;; each foe once), cleared as a blow starts (`bf-sig-start!`).
+(deftype bf-sig-struck (structure)
+  ((foe   handle 16)
+   (count int32)
+   )
+  )
+
+(define *bf-sig-struck* (new 'static 'bf-sig-struck))
+
+(defbehavior bf-sig-gun-strike bf-avatar ((at vector) (at2 vector) (radius float) (damage float))
+  "A frame of a blow of his gun: every foe one of whose collision spheres overlaps the sphere of
+   RADIUS around AT or around AT2 (`bf-shape-touches?`, as Jak's blows are tested, battlefront-baron.gc
+   `bf-jak-strike`), and that this blow has not struck yet (`*bf-sig-struck*`), struck for DAMAGE as
+   by an explosion (Jak's attack, mode 'explode: the unit is thrown away, round 70's wish), with
+   Jak's punch's sparks, the sound of his punch landing on the foe (punch-hit, round 71's wish) and
+   the pad's buzz (`bf-jak-hit-effect`). The foes' grenades in its reach sent back
+   (battlefront-baron.gc `bf-return-grenades`, round 77). Returns nothing."
+  (bf-return-grenades at at2 radius)
+  (let ((probe (vector-copy! (new 'stack-no-clear 'vector) at))
+        (shapes (new 'stack-no-clear 'array 'collide-shape 64))
+        (contact (new 'stack-no-clear 'vector))
+        )
+    ;; the shapes near enough for one of their spheres to reach either sphere
+    (set! (-> probe w) (+ radius (meters 6)))
+    (countdown (i (fill-actor-list-for-box *actor-hash* probe shapes 64))
+      (let ((shape (as-type (-> shapes i) collide-shape)))
+        (when shape
+          (let ((proc (-> shape process)))
+            (when (and (bf-foe? proc BF_TEAM_FF) (!= proc *target*)
+                       (< (-> *bf-sig-struck* count) 16)
+                       (let ((h (process->handle proc))
+                             (new? #t)
+                             )
+                         (dotimes (k (-> *bf-sig-struck* count))
+                           (if (= (-> *bf-sig-struck* foe k) h)
+                               (set! new? #f)
+                               )
+                           )
+                         new?
+                         )
+                       (or (bf-shape-touches? shape at radius contact) (bf-shape-touches? shape at2 radius contact))
+                       )
+              (set! (-> *bf-sig-struck* foe (-> *bf-sig-struck* count)) (process->handle proc))
+              (+! (-> *bf-sig-struck* count) 1)
+              (bf-send-attack-mode proc damage (penetrate touch punch) 'explode)
+              (bf-jak-hit-effect contact 'punch #t)
+              (+! (-> *bf-sig* knocked) 1)
+              )
+            )
+          )
+        )
+      )
+    )
+  (bf-combat!)
+  (none)
+  )
+
+(defbehavior bf-sig-whip-strike bf-avatar ()
+  "A frame of Square's blow, his lunge running (`bf-sig-update`): Jak's punch's spheres, one of
+   BF_JAK_PUNCH_RADIUS BF_JAK_PUNCH_HEIGHT above his feet, one around his gun's muzzle (where Jak's
+   is on his forearm), for BF_DMG_SIG_WHIP (`bf-sig-gun-strike`)."
+  (let ((at (vector-copy! (new 'stack-no-clear 'vector) (-> self root trans)))
+        (gun (bf-joint-pos self BF_SIG_MUZZLE_NODE (new 'stack-no-clear 'vector)))
+        )
+    (+! (-> at y) BF_JAK_PUNCH_HEIGHT)
+    (bf-sig-gun-strike at gun BF_JAK_PUNCH_RADIUS BF_DMG_SIG_WHIP)
+    )
+  (none)
+  )
+
+(defbehavior bf-sig-spin-strike bf-avatar ()
+  "A frame of Circle's blow, his turn running: Jak's spin kick's sphere, BF_JAK_SPIN_RADIUS around a
+   point BF_JAK_SPIN_HEIGHT above his feet, for BF_DMG_SIG_SPIN (`bf-sig-gun-strike`)."
+  (let ((at (vector-copy! (new 'stack-no-clear 'vector) (-> self root trans))))
+    (+! (-> at y) BF_JAK_SPIN_HEIGHT)
+    (bf-sig-gun-strike at at BF_JAK_SPIN_RADIUS BF_DMG_SIG_SPIN)
+    )
+  (none)
+  )
+
+;; ---------------------------------------------------------------------------------------------
+;; His controls
+;; ---------------------------------------------------------------------------------------------
+
+(defbehavior bf-sig-start! bf-avatar ((clip int) (span time-frame))
+  "A move of his whole body: CLIP played for SPAN (`melee-until`), its first part (`melee-step` 1);
+   the clip on his upper body stopped; no foe struck yet by it (`*bf-sig-struck*`)."
+  (bf-avatar-top-stop)
+  (if (= (-> self anim) clip)
+      (set! (-> self anim) -1)
+      )
+  (set! (-> self stab-clip) clip)
+  (set-time! (-> self melee-time))
+  (set! (-> self melee-until) (+ (current-time) span))
+  (set! (-> self melee-step) 1)
+  ;; a new blow strikes every foe again (round 72)
+  (set! (-> *bf-sig-struck* count) 0)
+  ;; a move of his whole body drops his reload (round 73)
+  (set! (-> self reload-step) 0)
+  (none)
+  )
+
+(defbehavior bf-sig-blow! bf-avatar ()
+  "Square (round 73, the author's wish: struck walking or running, as Jak's punch): his gun's blow on
+   his upper body (sig-whip-forward at BF_SIG_WHIP_RATE, blended back into his legs' clip at its
+   end), his legs on their own clip; a move of BF_SIG_WHIP_TIME (`melee-until`), whose lunge is Jak's
+   punch's (`bf-sig-update`); turned at once the way the stick points, the camera's with the stick let
+   go (round 77, the author's wish, `bf-blow-yaw`; the camera's alone until then); no foe struck yet;
+   his reload, if any, dropped."
+  (set! (-> self stab-clip) BF_SIG_CLIP_WHIP)
+  (set-time! (-> self melee-time))
+  (set! (-> self melee-until) (+ (current-time) BF_SIG_WHIP_TIME))
+  (set! (-> self melee-step) 1)
+  (set! (-> *bf-sig-struck* count) 0)
+  (set! (-> self reload-step) 0)
+  (set! (-> self yaw) (bf-blow-yaw (-> *bf* view-yaw)))
+  (bf-avatar-top-play BF_SIG_CLIP_WHIP 0.0 -1.0 BF_SIG_WHIP_RATE #t)
+  (none)
+  )
+
+(defbehavior bf-sig-update bf-avatar ()
+  "Every frame of Sig (the avatar's trans): his pad (`*bf-baron-pad*`) runs him on his own collision
+   and gravity (`bf-baron-step`), facing his run, or the camera's way while he fires, charges or
+   throws; R1 fires, R2 charges and lets go his blast (his gauge `boost`, which only the dark ammo
+   refills: battlefront-player.gc `bf-avatar-dark-ammo`), L2 throws three grenades, Square strikes with his gun lunging as Jak punches, Circle
+   swings it around him in a full turn (its start's heading in `turn-yaw`), on the ground or in the
+   air, X jumps (X and Circle at once: a jump and his turn); his shots spend his red ammo, capped at
+   BF_SIG_SHOTS, his volleys three of his grenades; a hit plays his hit
+   clip as a move (on his upper body in the air). Jak, hidden, put where he stands. While the player
+   falls from the sky after a respawn, or Jak is dead or was moved far by the game, Sig stands where
+   Jak is instead."
+  (let* ((root (the-as collide-shape-moving (-> self root)))
+         (dt (seconds-per-frame))
+         (now (current-time))
+         (ground? (not (time-elapsed? (-> self ground-time) (seconds 0.1))))
+         (busy? (< now (-> self melee-until)))
+         (gravity (-> root dynam gravity-length))
+         )
+    (cond
+      ((or (not *target*) (focus-test? *target* dead) (-> *bf* dropping?) (-> self dying?)
+           (< BF_BARON_FOLLOW (vector-vector-distance (-> *target* control trans) (-> root trans)))
+           )
+       (vector-copy! (-> root trans) (-> *target* control trans))
+       (vector-reset! (-> root transv))
+       (set! (-> self yaw) (quaternion-y-angle (-> *target* control quat)))
+       (set! (-> self melee-until) 0)
+       (set! (-> self charging?) #f)
+       ;; and his L2 hold, its charge's look (round 78)
+       (set! (-> self lob-time) 0)
+       (bf-sig-hold-look #f)
+       (bf-baron-face! root (-> self yaw) 0.0)
+       )
+      (else
+        ;; his shots, Jak's red ammo, no more than BF_SIG_SHOTS (the stock pickups add to Jak's own,
+        ;; whose stock maximum grows with his upgrades)
+        (set! (-> *game-info* gun-ammo BF_AMMO_RED) (fmin BF_SIG_SHOTS (-> *game-info* gun-ammo BF_AMMO_RED)))
+        ;; knocked down (round 77, battlefront-baron.gc `bf-knock-step`): thrown, down, up, each a move
+        ;; of his whole body, facing the blast; his charge and his volley's hold dropped
+        (let ((k (bf-knock-step)))
+          (when (>= k 0)
+            (when (-> self charging?)
+              (set! (-> self charging?) #f)
+              (sound-stop (-> self loop-id))
+              )
+            (set! (-> self lob-time) 0)
+            (bf-sig-start! (+ BF_SIG_CLIP_KNOCKED k) (bf-knock-span BF_CLASS_SIG k))
+            (set! (-> self yaw) (+ (-> self knock-yaw) (degrees 180)))
+            (set! busy? #t)
+            )
+          )
+        ;; hit (`bf-avatar-hurt!`): his hit clip as a move, his charge dropped; in the air on his
+        ;; upper body alone
+        (when (-> self hurt-new?)
+          (set! (-> self hurt-new?) #f)
+          (when (-> self charging?)
+            (set! (-> self charging?) #f)
+            (sound-stop (-> self loop-id))
+            )
+          (cond
+            (ground?
+             (bf-sig-start! BF_SIG_CLIP_HIT BF_SIG_HURT_TIME)
+             (set! busy? #t)
+             )
+            (else
+              (bf-avatar-top-play BF_SIG_CLIP_HIT 0.0 -1.0 BF_SIG_PACE #t)
+              )
+            )
+          )
+        ;; R2, his gauge full: his charge while held (crouched, the ball growing at his muzzle), let
+        ;; go his blast (`bf-sig-blast!`)
+        (cond
+          ((-> self charging?)
+           (set! (-> self fuel) (fmin 1.0 (/ (the float (- now (-> self charge-time))) (the float BF_SIG_CHARGE_TIME))))
+           (bf-sig-ball-look (bf-joint-pos self BF_SIG_MUZZLE_NODE (new 'stack-no-clear 'vector)) (fmax 0.15 (-> self fuel)))
+           ;; the dark gun 1's charge (the mod's bf-pmkr-charge, round 71: the stock one is in the
+           ;; dark gun 1's mode bank alone, so he charged in silence). On his own loop-id since round
+           ;; 73: on thrust-id, the jetpack's sound (`bf-avatar-jet-sound`) stopped it every frame for
+           ;; any other class, so it started over each frame (the author heard another sound)
+           (sound-play "bf-pmkr-charge" :id (-> self loop-id) :position (-> root trans))
+           ;; walking while he charges (round 78): the charge on his upper body over his walk
+           ;; (`bf-sig-pick-anim`), his whole body's crouch once he stands
+           (let ((top (-> self skel top-anim)))
+             (when top
+               (cond
+                 ((< (meters 0.5) (vector-xz-length (-> root transv)))
+                  (if (< (-> top interp) 0.5)
+                      (bf-avatar-top-play BF_SIG_CLIP_CHARGE 0.0 -1.0 BF_SIG_PACE #f)
+                      )
+                  )
+                 ((< 0.0 (-> top interp))
+                  (bf-avatar-top-stop)
+                  )
+                 )
+               )
+             )
+           (when (not (bf-baron-held? (pad-buttons r2)))
+             (set! (-> self charging?) #f)
+             (sound-stop (-> self loop-id))
+             (bf-avatar-top-stop)
+             ;; from 1.8 m up and 1 m before him (his muzzle at his hip, low: the ball's probe met the
+             ;; ground at once and it burst on him, round 70's test), as the Baron's shot leaves
+             (let ((from (vector-copy! (new 'stack-no-clear 'vector) (-> root trans))))
+               (+! (-> from x) (* (meters 1) (sin (-> self yaw))))
+               (+! (-> from z) (* (meters 1) (cos (-> self yaw))))
+               (+! (-> from y) (meters 1.8))
+               (bf-sig-blast! from (-> *bf* aim) (-> self fuel))
+               )
+             (set! (-> self boost) 0.0)
+             (bf-sig-start! BF_SIG_CLIP_BLAST (seconds 0.4))
+             (set! busy? #t)
+             (bf-combat!)
+             )
+           )
+          ((and (not busy?) ground? (bf-baron-pressed? (pad-buttons r2)) (>= (-> self boost) 1.0))
+           (set! (-> self charging?) #t)
+           (set-time! (-> self charge-time))
+           (set! (-> self fuel) 0.0)
+           (bf-avatar-top-stop)
+           (set! (-> self loop-id) (new-sound-id))
+           )
+          )
+        ;; his moves on the ground, one at a time
+        (when (and ground? (not busy?) (not (-> self charging?)))
+          (cond
+            ;; Square: his gun's blow, turned at once the camera's way (he turned at 720 degrees a
+            ;; second, and the blow could land before he faced the foe aimed at); on his upper body,
+            ;; walking or running (round 73, `bf-sig-blow!`)
+            ((bf-baron-pressed? (pad-buttons square))
+             (bf-sig-blow!)
+             (set! busy? #t)
+             )
+            ;; X and Circle at once: a jump, his gun swung around him in the air (round 72)
+            ((and (bf-baron-pressed? (pad-buttons circle)) (bf-baron-pressed? (pad-buttons x)))
+             (set! (-> root transv y) (sqrtf (* 2.0 gravity BF_SIG_JUMP)))
+             (set! (-> self ground-time) 0)
+             (set-time! (-> self dodge-time))
+             (sound-play "jump")
+             (bf-sig-start! BF_SIG_CLIP_SPIN BF_SIG_SPIN_TIME)
+             (set! (-> self turn-yaw) (-> self yaw))
+             (set! busy? #t)
+             )
+            ;; Circle: his gun swung around him, a full turn from where he faces (round 71)
+            ((bf-baron-pressed? (pad-buttons circle))
+             (bf-sig-start! BF_SIG_CLIP_SPIN BF_SIG_SPIN_TIME)
+             (set! (-> self turn-yaw) (-> self yaw))
+             (set! busy? #t)
+             )
+            )
+          )
+        ;; Circle in the air: the same turn, his fall slowed (round 72, the author's wish)
+        (when (and (not ground?) (not busy?) (not (-> self charging?)) (bf-baron-pressed? (pad-buttons circle)))
+          (bf-sig-start! BF_SIG_CLIP_SPIN BF_SIG_SPIN_TIME)
+          (set! (-> self turn-yaw) (-> self yaw))
+          (set! busy? #t)
+          )
+        ;; his blows strike all along their stroke, as Jak's (round 72): Square from BF_SIG_BLOW_FROM to
+        ;; BF_SIG_LUNGE_TIME (his lunge), Circle over his turn; each foe once a blow; the swing's sound
+        ;; at its start
+        (when (and busy? (or (= (-> self stab-clip) BF_SIG_CLIP_WHIP) (= (-> self stab-clip) BF_SIG_CLIP_SPIN)))
+          (let ((whip? (= (-> self stab-clip) BF_SIG_CLIP_WHIP))
+                (s (* 0.0033333334 (the float (- now (-> self melee-time)))))
+                )
+            (when (and (< BF_SIG_BLOW_FROM s) (< s (if whip? BF_SIG_LUNGE_TIME BF_SIG_SPIN_TURN)))
+              (when (= (-> self melee-step) 1)
+                (set! (-> self melee-step) 2)
+                (cond
+                  (whip?
+                   (sound-play "punch")
+                   (+! (-> *bf-sig* whips) 1)
+                   )
+                  (else
+                    (sound-play "spin-kick")
+                    (+! (-> *bf-sig* spins) 1)
+                    )
+                  )
+                )
+              (if whip?
+                  (bf-sig-whip-strike)
+                  (bf-sig-spin-strike)
+                  )
+              )
+            )
+          )
+        ;; his reload (round 73): Triangle with rounds missing, or R1 on an empty magazine, his red
+        ;; ammo left; his reload clip on his upper body, walking or running; the rounds in at
+        ;; BF_SIG_RELOAD_AT
+        (let ((mag (&-> *bf* mag BF_WEAPON_SIG)))
+          (when (and (not busy?) (not (-> self charging?)) (zero? (-> self reload-step))
+                     (< (-> mag 0) BF_SIG_MAG) (<= 1.0 (-> *game-info* gun-ammo BF_AMMO_RED))
+                     (or (bf-baron-pressed? (pad-buttons triangle))
+                         (and (<= (-> mag 0) 0) (bf-baron-held? (pad-buttons r1)))
+                         )
+                     )
+            (set! (-> self reload-step) 1)
+            (set! (-> self reload-until) (+ now BF_SIG_RELOAD_TIME))
+            (bf-avatar-top-play BF_SIG_CLIP_RELOAD 0.0 -1.0 BF_SIG_RELOAD_RATE #t)
+            (+! (-> *bf-sig* reloads) 1)
+            )
+          (when (and (= (-> self reload-step) 1) (>= now (- (-> self reload-until) (- BF_SIG_RELOAD_TIME BF_SIG_RELOAD_AT))))
+            (set! (-> self reload-step) 2)
+            (let ((take (min (- BF_SIG_MAG (-> mag 0)) (the int (-> *game-info* gun-ammo BF_AMMO_RED)))))
+              (+! (-> mag 0) take)
+              (set! (-> *game-info* gun-ammo BF_AMMO_RED) (- (-> *game-info* gun-ammo BF_AMMO_RED) (the float take)))
+              )
+            )
+          (if (and (nonzero? (-> self reload-step)) (>= now (-> self reload-until)))
+              (set! (-> self reload-step) 0)
+              )
+          ;; R1 held: his shots, a round of his magazine each (round 73); L2: three of his grenades
+          ;; (round 72); neither while he reloads
+          (when (and (not busy?) (not (-> self charging?)) (zero? (-> self reload-step)))
+            (if (and (bf-baron-held? (pad-buttons r1)) (time-elapsed? (-> self fire-time) BF_SIG_FIRE_GAP)
+                     (> (-> mag 0) 0)
+                     )
+                (bf-sig-fire)
+                )
+            ;; L2 down: its hold measured from then; let go, the volley, farther the longer it was
+            ;; held (round 77, the author's wish)
+            (if (and (zero? (-> self lob-time)) (bf-baron-pressed? (pad-buttons l2))
+                     (time-elapsed? (-> self rocket-time) BF_SIG_VOLLEY_GAP)
+                     (>= (-> *bf* rockets) BF_SIG_VOLLEY_COST)
+                     )
+                (set-time! (-> self lob-time))
+                )
+            (when (and (nonzero? (-> self lob-time)) (not (bf-baron-held? (pad-buttons l2))))
+              (bf-sig-volley (lerp BF_SIG_VOLLEY_NEAR BF_SIG_VOLLEY_FAR (bf-sig-lob-charge)))
+              (set! (-> self lob-time) 0)
+              )
+            )
+          ;; a move, his charge or a reload drops the hold
+          (if (and (nonzero? (-> self lob-time)) (or busy? (-> self charging?) (nonzero? (-> self reload-step))))
+              (set! (-> self lob-time) 0)
+              )
+          ;; the hold's look and sound, the red gun 2's charge (round 78)
+          (bf-sig-hold-look (nonzero? (-> self lob-time)))
+          )
+        ;; his run toward the stick against the camera, a walk while he fires or charges (R2's charge
+        ;; too since round 78, the author's wish; still until then), still in a move; he faces his
+        ;; run, or the camera's way while he aims
+        (let* ((stick (bf-baron-stick (new 'stack-no-clear 'vector)))
+               (aiming? (or (-> self charging?) (< now (-> self shoot-until)) (bf-baron-held? (pad-buttons r1))
+                           ;; L2 held, his volley's range charging (round 77)
+                           (nonzero? (-> self lob-time))
+                           ))
+               ;; Square's blow leaves him his run once its lunge is over (round 73)
+               (whip? (and busy? (= (-> self stab-clip) BF_SIG_CLIP_WHIP)))
+               (top (cond
+                      ((and whip? (< BF_SIG_LUNGE_TIME (* 0.0033333334 (the float (- now (-> self melee-time)))))) BF_SIG_RUN)
+                      (busy? 0.0)
+                      (aiming? BF_SIG_AIM_WALK)
+                      (else BF_SIG_RUN)
+                      )
+                    )
+               (want (vector-float*! (new 'stack-no-clear 'vector) stick top))
+               (dv (vector-! (new 'stack-no-clear 'vector) want (-> root transv)))
+               (most (* dt (if (< (vector-xz-length (-> root transv)) (vector-xz-length want)) BF_SIG_ACCEL BF_SIG_DECEL)))
+               )
+          (set! (-> dv y) 0.0)
+          (if (< most (vector-length dv))
+              (vector-normalize! dv most)
+              )
+          (when (or ground? (< 0.1 (vector-length stick)))
+            (+! (-> root transv x) (-> dv x))
+            (+! (-> root transv z) (-> dv z))
+            )
+          ;; his gun's blow (Square) keeps its own heading, the stick's (round 77, `bf-sig-blow!`)
+          (let ((want-yaw (cond
+                            ;; and his knockdown its own, facing the blast (round 77)
+                            ((and busy? (or (= (-> self stab-clip) BF_SIG_CLIP_WHIP) (>= (-> self stab-clip) BF_SIG_CLIP_KNOCKED))) (-> self yaw))
+                            ((or aiming? (and busy? (!= (-> self stab-clip) BF_SIG_CLIP_HIT))) (-> *bf* view-yaw))
+                            ((< 0.1 (vector-length stick)) (atan (-> stick x) (-> stick z)))
+                            (else (-> self yaw))
+                            )
+                          )
+                )
+            (set! (-> self yaw) (deg-seek (-> self yaw) want-yaw (* BF_SIG_YAW_RATE dt)))
+            )
+          )
+        ;; in a blow (round 71): Square's lunge ahead, Jak's punch's (at once, then slowing to 1/e
+        ;; every BF_SIG_LUNGE_SLOW, still past BF_SIG_LUNGE_TIME); Circle's full turn, BF_SIG_SPIN_TURN
+        ;; long, from the heading it started at
+        (when busy?
+          (let ((s (* 0.0033333334 (the float (- now (-> self melee-time))))))
+            (case (-> self stab-clip)
+              ((BF_SIG_CLIP_WHIP)
+               ;; the lunge alone while it lasts; then his run, the stick's (round 73)
+               (when (< s BF_SIG_LUNGE_TIME)
+                 (let ((v (* BF_SIG_LUNGE (exp (- (/ (fmax 0.0 (- s 0.03)) BF_SIG_LUNGE_SLOW))))))
+                   (set! (-> root transv x) (* v (sin (-> self yaw))))
+                   (set! (-> root transv z) (* v (cos (-> self yaw))))
+                   )
+                 )
+               )
+              ((BF_SIG_CLIP_KNOCKED)
+               ;; thrown away from the blast (round 77): BF_KNOCK_SPEED, slowing to 1/e every
+               ;; BF_KNOCK_SLOW
+               (let ((v (* BF_KNOCK_SPEED (exp (- (/ s BF_KNOCK_SLOW))))))
+                 (set! (-> root transv x) (* v (sin (-> self knock-yaw))))
+                 (set! (-> root transv z) (* v (cos (-> self knock-yaw))))
+                 )
+               )
+              ((BF_SIG_CLIP_SPIN)
+               (set! (-> self yaw) (if (< s BF_SIG_SPIN_TURN)
+                                       (+ (-> self turn-yaw) (* (degrees 360) (/ s BF_SIG_SPIN_TURN)))
+                                       (-> self turn-yaw)
+                                       )
+                     )
+               )
+              )
+            )
+          )
+        (bf-baron-face! root (-> self yaw) 0.0)
+        ;; X: his jump, higher than anyone's; his gravity
+        (cond
+          ((and ground? (not busy?) (not (-> self charging?)) (bf-baron-pressed? (pad-buttons x)))
+           (set! (-> root transv y) (sqrtf (* 2.0 gravity BF_SIG_JUMP)))
+           (set! (-> self ground-time) 0)
+           (set-time! (-> self dodge-time))
+           (sound-play "jump")
+           )
+          (else
+            ;; his turn in the air slows his fall (round 72)
+            (-! (-> root transv y) (* gravity dt (if (and busy? (= (-> self stab-clip) BF_SIG_CLIP_SPIN) (< (-> root transv y) 0.0))
+                                                    BF_SIG_AIRSPIN_FALL
+                                                    1.0
+                                                    )
+                                      )
+                )
+            )
+          )
+        (let ((was-air? (not ground?)))
+          (bf-baron-step root dt)
+          (when (-> self was-ground?)
+            (set-time! (-> self ground-time))
+            ;; landed after a jump: his landing a moment
+            (if (and was-air? (time-elapsed? (-> self dodge-time) (seconds 0.3)))
+                (set! (-> self land-until) (+ now BF_SIG_LAND_TIME))
+                )
+            )
+          )
+        ;; Jak where he stands, still: the camera, the units' aim and the hits taken are his
+        (move-to-point! (-> *target* control) (-> root trans))
+        (vector-reset! (-> *target* control transv))
+        (quaternion-axis-angle! (-> *target* control quat) 0.0 1.0 0.0 (-> self yaw))
+        )
+      )
+    (logior! (-> *target* draw status) (draw-control-status no-draw))
+    )
+  (none)
+  )
+
+(defbehavior bf-sig-pick-anim bf-avatar ()
+  "His clip now: a move's while it lasts (his blows, his hit, his blast), his charge (crouching, then
+   charging), in the air his jump's push off then its loop, his landing a moment, his run or walk by
+   his speed, his idle."
+  (let ((speed (vector-xz-length (-> (the-as collide-shape-moving (-> self root)) transv)))
+        (now (current-time))
+        )
+    (cond
+      ;; a move's clip, but Square's blow, on his upper body over his legs' (round 73)
+      ((and (< now (-> self melee-until)) (!= (-> self stab-clip) BF_SIG_CLIP_WHIP)) (-> self stab-clip))
+      ;; walking while he charges (round 78): his walk, the charge on his upper body
+      ((and (-> self charging?) (< (meters 0.5) speed)) BF_SIG_CLIP_WALK)
+      ((-> self charging?)
+       (if (time-elapsed? (-> self charge-time) (seconds 0.4)) BF_SIG_CLIP_CHARGE BF_SIG_CLIP_CHARGE_IN)
+       )
+      ((time-elapsed? (-> self ground-time) (seconds 0.1))
+       (if (time-elapsed? (-> self dodge-time) (seconds 0.25)) BF_SIG_CLIP_JUMP_AIR BF_SIG_CLIP_JUMP_UP)
+       )
+      ((and (< now (-> self land-until)) (< speed (meters 2))) BF_SIG_CLIP_JUMP_LAND)
+      ((< (meters 5) speed) BF_SIG_CLIP_RUN)
+      ((< (meters 0.5) speed) BF_SIG_CLIP_WALK)
+      (else BF_SIG_CLIP_IDLE)
+      )
+    )
+  )
+
+(defbehavior bf-sig-play bf-avatar ()
+  "A frame of his clip: his run and walk as fast as his feet cover the ground he covers (no foot
+   sliding), his idle and charge looping, his blows at BF_SIG_WHIP_RATE and BF_SIG_SPIN_RATE, the
+   rest once at their pace, held at their end."
+  (let ((speed (vector-xz-length (-> (the-as collide-shape-moving (-> self root)) transv)))
+        (anim (-> self anim))
+        )
+    (case anim
+      ((BF_SIG_CLIP_RUN)
+       (ja :num! (loop! (fmax 0.25 (fmin 1.2 (* BF_SIG_PACE (/ speed BF_SIG_RUN_GROUND))))))
+       )
+      ((BF_SIG_CLIP_WALK)
+       (ja :num! (loop! (fmax 0.25 (fmin 1.2 (* BF_SIG_PACE (/ speed BF_SIG_WALK_GROUND))))))
+       )
+      ((BF_SIG_CLIP_IDLE BF_SIG_CLIP_CHARGE BF_SIG_CLIP_JUMP_AIR)
+       (ja :num! (loop! BF_SIG_PACE))
+       )
+      ((BF_SIG_CLIP_WHIP)
+       (ja :num! (seek! max BF_SIG_WHIP_RATE))
+       )
+      ((BF_SIG_CLIP_SPIN)
+       (ja :num! (seek! max BF_SIG_SPIN_RATE))
+       )
+      ((BF_SIG_CLIP_CHARGE_IN)
+       ;; its crouch (1.67 s) over the charge's first 0.4 s
+       (ja :num! (seek! max 2.0))
+       )
+      (else
+        (ja :num! (seek! max BF_SIG_PACE))
+        )
+      )
+    )
+  (none)
+  )

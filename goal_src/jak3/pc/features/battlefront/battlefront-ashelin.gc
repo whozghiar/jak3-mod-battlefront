@@ -34,38 +34,59 @@
 (defconstant BF_ASH_AIM_AHEAD (degrees 40))   ;; firing, the stick pushed this near her aim's way: she runs (round 56)
 (defconstant BF_ASH_JUMP (meters 4.5))        ;; her first jump's top
 (defconstant BF_ASH_JUMP2 (meters 3.5))       ;; her second jump's, from where she is
-(defconstant BF_ASH_FLIP_TIME (seconds 0.6))  ;; her flip (Jak's flip out of a roll, 0.6 s at rate 1)
+;; Her clips are built 30 frames a second (game.gp build-actor :framerate 30), and build-actor gives every
+;; clip speed 1: the game plays one frame a 60th of a second at rate 1, twice as fast as the clip's own
+;; time (round 68, scenario 170: her far flip, 0.6 s long, ended halfway through her 0.67 s in the air,
+;; held tucked the rest of it). The times below are the game's at rate 1.
+(defconstant BF_ASH_FLIP_TIME (seconds 0.3))  ;; her flip (Jak's flip out of a roll, 0.6 s of keys) at rate 1
 (defconstant BF_ASH_SIDE_TIME (seconds 1.34)) ;; a side flip, its clip (1.67 s) played that fast
-(defconstant BF_ASH_SIDE_RATE 1.25)
+(defconstant BF_ASH_SIDE_RATE 0.625)  ;; (1.25 until round 68: the cartwheel ended halfway through its move, she slid on, still)
 ;; she moves across only while the clip's cartwheel is in the air (its start 0.13 s and its loop
 ;; 0.93 s at rate 1), as Jak 3's Ashelin does (ash-states.gc cartwheel-left: the loop only), and
 ;; stands where she lands for its landing (round 57: she slid on, the author's report); the clip's
 ;; own rise is her jump (no hop of the game besides, which floated her hands off the ground)
 (defconstant BF_ASH_SIDE_GO (seconds 0.107))
 (defconstant BF_ASH_SIDE_STOP (seconds 0.853))
+(defconstant BF_ASH_SIDE_LAND (seconds 0.25)) ;; her side flip's landing (its clip's end, Jak 3's cartwheel-land), still, before the stick cuts it (round 69)
 (defconstant BF_ASH_SIDE_SPEED (meters 12.3)) ;; across: 9.2 m, Jak 3's cartwheel (ash.gc ashelin-method-253, 8.4 to 9.9 m)
 (defconstant BF_ASH_FIRE_GAP (seconds 0.25))  ;; between two shots, one pistol then the other
 (defconstant BF_ASH_FIRE_HOLD (seconds 0.3))  ;; she keeps facing her aim this long after a shot
 (defconstant BF_ASH_FIRE_FROM 0.118)          ;; her firing clip starts at this share of it: its right recoil begins (0.067 s of 0.567)
-(defconstant BF_ASH_MUZZLE (meters 0.5))      ;; a shot leaves this far ahead of the hand
+;; Round 69 (the author's wish: the shot and its flash from the pistol's muzzle): each pistol's muzzle in
+;; its hand's joint frame (the barrel's far end, measured on custom_levels/bf-ashelin.glb: its barrel's
+;; vertices, bound to Rhand and to Lhand, through the hands' inverse bind matrices), the left one the
+;; right one's mirror. Until round 68 a shot left 0.5 m ahead of the hand along her facing.
+(define *bf-ash-muzzle-r* (new 'static 'vector :x 383.8 :y -2271.6 :z 708.6 :w 1.0))
+(define *bf-ash-muzzle-l* (new 'static 'vector :x -383.8 :y 2271.6 :z -708.6 :w 1.0))
+(defconstant BF_ASH_RAISE (seconds 0.12))     ;; her arms raised to their aim before her first shot (round 69)
+(defconstant BF_ASH_ARMS_DOWN (seconds 0.6))  ;; no shot this long: her arms are down again (her firing clip put away)
 (defconstant BF_ASH_MAG 10)                   ;; rounds a magazine (the author's wish, round 54)
 (defconstant BF_ASH_RESERVE 150.0)            ;; and carried besides it (Jak's yellow ammo)
 (defconstant BF_ASH_RELOAD_TIME (seconds 2.23)) ;; her reload's clip, on her arms: one pistol then the other (68 keys at 30 a second)
 (defconstant BF_ASH_RELOAD_AT (seconds 1.57)) ;; the magazine is full again (the second one in)
 ;; her punch (Square, round 60, the author's wish): Jak's punch and its end (make_ashelin_clips.py
-;; jk-punch, 0.35 then 1.6 s), her right fingers growing as his; rounds 56 to 59 a pistol whip, a left
+;; ashelin-punch, 0.3 then 1.6 s), her right fingers growing as his; rounds 56 to 59 a pistol whip, a left
 ;; then a right hook of 12 points each. Round 61, as Jak's (measured in the game, target-running-attack):
 ;; she lunges ahead, 30 m/s at once then slowing (to 1/e every 0.07 s), 3 m in his punch's 0.35 s;
-;; free to move then (his punch's end is his stance's); Jak's punch's hitbox (`bf-jak-strike`)
-(defconstant BF_ASH_PUNCH_TIME (seconds 1.93))
+;; Jak's punch's hitbox (`bf-jak-strike`). Round 79 (the author's wish: "the same as Jak's, as fast,
+;; the same transitions"): her whole body's punch standing or running, as Jak's (on her arms over her
+;; run from round 75 to 78), a move of Jak's punch's length; its end then plays on while she stands
+;; still, as Jak's stance plays his (`bf-ashelin-pick-anim`), her walk or run blending in from it at
+;; once at the stick (0.15 s, Jak's: battlefront-player.gc `bf-guard-blend`)
+(defconstant BF_ASH_PUNCH_TIME (seconds 0.3))
 (defconstant BF_ASH_PUNCH_AT (seconds 0.2))    ;; it lands, her fist out
-(defconstant BF_ASH_PUNCH_FREE (seconds 0.35)) ;; Jak's punch's length
+(defconstant BF_ASH_PUNCH_FREE (seconds 0.3))  ;; Jak's punch's length
 (defconstant BF_ASH_PUNCH_LUNGE (meters 30))
 (defconstant BF_ASH_PUNCH_SLOW 0.07)           ;; seconds
 (defconstant BF_ASH_PUNCH_DAMAGE 20.0)         ;; points (16 until round 62's scale)
+(defconstant BF_ASH_PUNCH_RUN_AT (seconds 0.125)) ;; it lands then (BF_ASH_PUNCH_AT at that pace)
 (defconstant BF_ASH_ELBOW_NODE 11)             ;; her right forearm's joint (Relbow), where Jak's punch has a sphere
-(defconstant BF_ASH_JUMPKICK_TIME (seconds 1.1))  ;; her jump kick (Circle in the air): her spinning kick in the air
-(defconstant BF_ASH_JUMPKICK_AT (seconds 0.47))   ;; her leg out, at its highest
+;; round 78 (the author's wish: her jump kick as fast as her kick): its clip (ashelin-kick-jump, 1.1 s
+;; of keys at 30 a second, her leg out 0.47 s in) at BF_ASH_JUMPKICK_RATE, her captured kick's rate
+;; until round 79 (her kick on the ground is Jak's since, at rate 1); 2.2 s at rate 0.5 until round 78
+(defconstant BF_ASH_JUMPKICK_RATE 2.4)
+(defconstant BF_ASH_JUMPKICK_TIME (seconds 0.46))  ;; her jump kick (Circle in the air): her spinning kick in the air
+(defconstant BF_ASH_JUMPKICK_AT (seconds 0.2))     ;; her leg out, at its highest
 (defconstant BF_ASH_JUMPKICK_SPEED (meters 7))    ;; she flies ahead this fast while it lasts
 (defconstant BF_ASH_JUMPKICK_DAMAGE 18.0)         ;; points (14 until round 62's scale), Jak's spin kick's hitbox (round 61)
 ;; Her throw's clip plays in 0.67 s in the game (its 41 keys; measured round 62, scenario 153: her
@@ -75,25 +96,47 @@
 (defconstant BF_ASH_THROW_TIME (seconds 0.7))  ;; her throw: grenade from her pocket, pin pulled, thrown
 (defconstant BF_ASH_THROW_AT (seconds 0.43))   ;; the grenade leaves her hand at its highest, over her shoulder (seen the frame after)
 (defconstant BF_ASH_THROW_GAP (seconds 1.6))  ;; between two grenades
-;; her kick (a captured spinning kick, 1.33 s from its start cut, make_ashelin_clips.py jk-kick) played
-;; 1.6 times as fast (round 61, the author's wish "as fast as Jak's": his spin kick strikes for 0.38 s,
-;; measured in the game); Jak's spin kick's hitbox (`bf-jak-spin-strike`)
-(defconstant BF_ASH_KICK_RATE 1.6)
-(defconstant BF_ASH_KICK_TIME (seconds 0.83))
-(defconstant BF_ASH_KICK_AT (seconds 0.34))   ;; her leg out, at its highest (0.55 s into the clip)
+;; her kick (Circle): Jak's spin kick and its end (round 79, the author's wish "the same as Jak's, as
+;; fast, the same transitions": make_ashelin_clips.py ashelin-kick-spin, jakb-attack-from-stance 0.33 s
+;; then jakb-attack-from-stance-end 1.13 s) at their own pace, as Jak plays them; a move of his spin's
+;; length, its end playing on while she stands still (`bf-ashelin-pick-anim`), her run blending in
+;; from it at once (0.05 s, Jak's: battlefront-player.gc `bf-guard-blend`). Jak's spin kick's hitbox (`bf-jak-spin-strike`). From
+;; round 54 to 78 a captured spinning kick (Mixamo), played 1.6 then 2.4 times as fast
+(defconstant BF_ASH_KICK_RATE 1.0)
+(defconstant BF_ASH_KICK_TIME (seconds 0.33))
+(defconstant BF_ASH_KICK_AT (seconds 0.15))   ;; half way round, her leg out
+;; her hit (round 79, the author's wish: their Mixamo "Hit Reaction", at Jak's hit's pace): its 1.5 s of
+;; keys (make_ashelin_clips.py ashelin-hit) played this many times as fast, its stagger at its
+;; furthest 0.31 s in as Jak's (jakb-hit-from-front, 0.37 s), over in 0.56 s
+(defconstant BF_ASH_HIT_RATE 2.7)
+;; her dive (round 79, the author's wish: Jak's diving attack, Square in the air, target-flop): Jak's
+;; wind-up held in the air BF_ASH_DIVE_HOVER (his flop-down, 0.2 s), then straight down at Jak's
+;; BF_ASH_DIVE_FALL (target.gc: 90 m/s); on the ground a blow all around her feet (BF_ASH_DIVE_RADIUS,
+;; Jak's spin kick's sphere, BF_ASH_DIVE_DAMAGE) and Jak's landing (jakb-flop-down-land, 0.63 s), a
+;; move the stick ends past BF_ASH_DIVE_FREE: she walks or runs on, else stands up as Jak does
+(defconstant BF_ASH_DIVE_HOVER (seconds 0.2))
+(defconstant BF_ASH_DIVE_FALL (meters 90))
+(defconstant BF_ASH_DIVE_RADIUS (meters 2.6))
+(defconstant BF_ASH_DIVE_DAMAGE 22.0)
+(defconstant BF_ASH_DIVE_LAND_TIME (seconds 0.63))
+(defconstant BF_ASH_DIVE_FREE (seconds 0.3))
 (defconstant BF_ASH_KICK_DAMAGE 18.0)         ;; points (14 until round 62's scale)
 (defconstant BF_ASH_KNEEL_TIME (seconds 0.23)) ;; Jak's crouch down, then his crouching clip
 (defconstant BF_ASH_UNKNEEL_RATE 1.0)         ;; up again (0.23 s)
 (defconstant BF_ASH_UNKNEEL_TIME (seconds 0.23))
 (defconstant BF_ASH_ROLL_SPEED (meters 10))   ;; her roll (Jak's 11.5: target-util.gc roll-speed-min)
-(defconstant BF_ASH_ROLL_RATE 1.15)           ;; its clip (Jak's roll 0.37 s, then its end, 1.03 s) played that fast
+(defconstant BF_ASH_ROLL_RATE 0.58)           ;; its clip (Jak's roll then its end, 1.03 s of keys, her body on the ground key by key since round 68) over BF_ASH_ROLL_TIME (1.15 until round 67: over in 0.45 s, then held)
 (defconstant BF_ASH_ROLL_TIME (seconds 0.9))  ;; the move
 (defconstant BF_ASH_ROLL_FAST (seconds 0.32)) ;; at full speed (the roll itself), then slowing to a stop
 (defconstant BF_ASH_LEAP_HEIGHT (meters 3.5)) ;; X during her roll: a flip that far up (Jak's roll-flip-height 3.52 m)
 (defconstant BF_ASH_LEAP_DIST (meters 15))    ;; and that far ahead (Jak's 17.3 m)
-(defconstant BF_ASH_FIRE_RATE 1.14)           ;; her firing clip (0.57 s) over two shots (2 BF_ASH_FIRE_GAP)
+(defconstant BF_ASH_FIRE_RATE 0.57)           ;; her firing clip (0.57 s) over two shots (2 BF_ASH_FIRE_GAP): a clip built at 30 plays at 0.5 (1.14 until round 68: over in one shot, her arms down at the next)
 (defconstant BF_ASH_LAND_TIME (seconds 1.07)) ;; her landing out of a jump (Jak's jump-land), while she stands
-(defconstant BF_ASH_FLIP_LAND_TIME (seconds 0.2)) ;; and out of her far flip (Jak's roll-flip-land)
+(defconstant BF_ASH_FLIP_TOUCH_TIME (seconds 0.5))  ;; her far flip's landing (round 69): Jak's jump-land (1.07 s of keys at rate 1), still
+(defconstant BF_ASH_FLIP_TOUCH_FREE (seconds 0.25)) ;; cut short by the stick or a button from then
+(defconstant BF_ASH_STOP_FROM (meters 6))       ;; she stops from at least this fast (round 68): Jak's run's stop
+(defconstant BF_ASH_STOP_TIME (seconds 0.8))    ;; its clip (1.1 s of keys) at BF_ASH_STOP_RATE
+(defconstant BF_ASH_STOP_RATE 0.7)
 ;; the ground each of her loops covers a second at rate 1 (make_ashelin_clips.py prints them)
 (defconstant BF_ASH_RUN_GROUND (meters 11.3)) ;; its stride widened 1.3 times (round 58, 9.12 before): 1.2 times its pace at her run
 (defconstant BF_ASH_WALK_GROUND (meters 3.23))
@@ -131,11 +174,12 @@
   (none)
   )
 
-(defun bf-lob-throw ((owner process-focusable) (from vector) (to vector))
+(defun bf-lob-throw-timed ((owner process-focusable) (from vector) (to vector) (flight float))
   "A `bf-lob` from FROM landing at TO (within BF_LOB_REACH across of FROM), OWNER its owner (its
-   hits are OWNER's): its flight takes BF_LOB_FLIGHT seconds at the reach, less nearer, and its
-   speed rises by half its fall over that time, an arc. It bursts where it hits, or a little past
-   its flight's end."
+   hits are OWNER's), in FLIGHT seconds (0 for its own: BF_LOB_FLIGHT at the reach, less nearer,
+   0.45 at least): its speed up rises by half its fall over that time, an arc whose top is
+   BF_LOB_GRAVITY times FLIGHT squared over 8 above its line (round 73: Sig's lobbed higher with a
+   longer flight). It bursts where it hits, or a little past its flight's end."
   (let* ((dir (vector-! (new 'stack-no-clear 'vector) to from))
          (across (vector-xz-length dir))
          (params (new 'stack-no-clear 'projectile-init-by-other-params))
@@ -144,7 +188,7 @@
       (vector-float*! dir dir (/ BF_LOB_REACH across))
       (set! across BF_LOB_REACH)
       )
-    (let* ((t (fmax 0.45 (* BF_LOB_FLIGHT (/ across BF_LOB_REACH))))
+    (let* ((t (if (< 0.0 flight) flight (fmax 0.45 (* BF_LOB_FLIGHT (/ across BF_LOB_REACH)))))
            (vel (vector-float*! (new 'stack-no-clear 'vector) dir (/ 1.0 t)))
            )
       (+! (-> vel y) (* 0.5 BF_LOB_GRAVITY t))
@@ -168,6 +212,45 @@
       (vector-copy! (-> params vel) vel)
       (spawn-projectile bf-lob params owner *default-dead-pool*)
       )
+    )
+  (none)
+  )
+
+(defun bf-lob-throw ((owner process-focusable) (from vector) (to vector))
+  "A `bf-lob` from FROM landing at TO, OWNER its owner, in its own flight time (`bf-lob-throw-timed`)."
+  (bf-lob-throw-timed owner from to 0.0)
+  (none)
+  )
+
+;; A grenade sent back by a blow (round 78, battlefront-baron.gc `bf-return-grenade`)
+(defconstant BF_RETURN_LOB_SPEED (meters 30))  ;; a lob sent back covers this much ground a second (0.4 to 1.2 s of flight)
+
+(defun bf-return-mod-grenade ((g projectile) (thrower process-focusable))
+  "Turn the mod's grenade G (`bf-grenade` or `bf-lob`, round 78) back at THROWER: a lob in a new arc
+   landing at THROWER's feet (its flight from its ground covered at BF_RETURN_LOB_SPEED, its fall
+   BF_LOB_GRAVITY), a straight grenade straight at THROWER's chest at its own speed (its steering's
+   target, `target-pos`, far past THROWER: it ends at its target); its life counted again. Its owner
+   is changed by the caller. Returns nothing."
+  (let* ((to (vector-copy! (new 'stack-no-clear 'vector) (get-trans thrower 3)))
+         (dir (vector-! (new 'stack-no-clear 'vector) to (-> g root trans)))
+         (vel (-> (the-as collide-shape-moving (-> g root)) transv))
+         )
+    (cond
+      ((type? g bf-lob)
+       (let ((t (fmax 0.4 (fmin 1.2 (/ (vector-xz-length dir) BF_RETURN_LOB_SPEED)))))
+         (vector-float*! vel dir (/ 1.0 t))
+         (+! (-> vel y) (* 0.5 BF_LOB_GRAVITY t))
+         (set! (-> g timeout) (+ (the int (* 300.0 t)) (seconds 0.6)))
+         )
+       )
+      (else
+        (vector-normalize-copy! vel dir (fmax (meters 10) (-> g max-speed)))
+        (vector-normalize-copy! (-> g target-pos) dir (meters 1000))
+        (vector+! (-> g target-pos) (-> g target-pos) (-> g root trans))
+        (set! (-> g timeout) BF_ROCKET_LIFE)
+        )
+      )
+    (set-time! (-> g spawn-time))
     )
   (none)
   )
@@ -224,9 +307,23 @@
       )
   )
 
+(defbehavior bf-ashelin-muzzle bf-avatar ((side int) (out vector))
+  "Into OUT: the muzzle of her right pistol (SIDE 0) or her left one (1), on the last frame's bones
+   (round 69, `*bf-ash-muzzle-r*`); her hand when her bones are not drawn yet. Returns OUT."
+  (let* ((art (bf-class-art-of BF_CLASS_ASHELIN))
+         (node (if (zero? side) (-> art gun0) (-> art gun1)))
+         )
+    (if (and (>= node 0) (< node (-> self node-list length)))
+        (vector<-cspace+vector! out (-> self node-list data node) (if (zero? side) *bf-ash-muzzle-r* *bf-ash-muzzle-l*))
+        (bf-joint-pos self node out)
+        )
+    )
+  out
+  )
+
 (defbehavior bf-ashelin-shot bf-avatar ()
-  "One shot of her pistols, the right one then the left one: a stock `guard-shot` from BF_ASH_MUZZLE
-   ahead of that hand toward her aim, its owner Jak or her body (its color its side's, blue:
+  "One shot of her pistols, the right one then the left one: a stock `guard-shot` from that pistol's
+   muzzle (`bf-ashelin-muzzle`, round 69) toward her aim, its owner Jak or her body (its color its side's, blue:
    battlefront.gc `bf-shot-blue?`); a round out of her magazine. Her right pistol's shot starts her
    firing clip on her arms (round 55, battlefront-player.gc `bf-avatar-top-play`): its recoil, then
    her left arm's half a loop later, with her left pistol's shot; let go, her arms go back to her
@@ -245,12 +342,9 @@
     )
   (let ((owner (bf-ashelin-owner)))
     (when owner
-      (let* ((art (bf-class-art-of BF_CLASS_ASHELIN))
-             (from (bf-joint-pos self (if (zero? (-> self fire-side)) (-> art gun0) (-> art gun1)) (new 'stack-no-clear 'vector)))
-             (ahead (vector-z-quaternion! (new 'stack-no-clear 'vector) (-> self root quat)))
+      (let* ((from (bf-ashelin-muzzle (-> self fire-side) (new 'stack-no-clear 'vector)))
              (to (vector-copy! (new 'stack-no-clear 'vector) (bf-ashelin-aim)))
              )
-        (vector+float*! from from ahead BF_ASH_MUZZLE)
         ;; the champion misses a little
         (when (bf-boss? self)
           (+! (-> to x) (* (meters 1.2) (rand-vu-float-range -1.0 1.0)))
@@ -288,6 +382,27 @@
   (none)
   )
 
+(defbehavior bf-ashelin-punch-hit bf-avatar ((boss? object))
+  "Her punch lands (on her whole body, or on her arms on the run, round 75): Jak's punch's two spheres,
+   around her chest and around her right forearm, BF_ASH_PUNCH_DAMAGE, Jak's punch's sound; the
+   player's in combat (not BOSS?, the champion's)."
+  (let ((at (vector-copy! (new 'stack-no-clear 'vector) (-> self root trans)))
+        (arm (vector-copy! (new 'stack-no-clear 'vector) (-> self root trans)))
+        )
+    (+! (-> at y) BF_JAK_PUNCH_HEIGHT)
+    (if (and (nonzero? (-> self node-list)) (< BF_ASH_ELBOW_NODE (-> self node-list length)))
+        (vector<-cspace! arm (-> self node-list data BF_ASH_ELBOW_NODE))
+        (vector-copy! arm at)
+        )
+    (bf-jak-strike at arm BF_JAK_PUNCH_RADIUS BF_ASH_PUNCH_DAMAGE 'punch)
+    )
+  (sound-play "punch") ;; Jak's punch's (the Baron's slash plays it too)
+  (if (not boss?)
+      (bf-combat!)
+      )
+  (none)
+  )
+
 (defbehavior bf-ashelin-start! bf-avatar ((clip int) (span time-frame))
   "A move of hers on her whole body: CLIP played for SPAN (`melee-until`), its first part
    (`melee-step` 1), facing her aim, her firing clip or her reload off her arms (a reload not yet
@@ -318,6 +433,82 @@
   (none)
   )
 
+;; Round 78 (the author's wish, "as Jak's body stretches in his blows, kept subtle"): her right arm
+;; (Rshoulder, joint 10 of ashelin-lod0-jg) grows as her punch lands, her right leg (Rthigh, 18; the
+;; leg both kick clips raise) as her kicks land: a uniform scale of the limb, to 1 + BF_ASH_STRETCH
+;; at the blow, eased in and out over BF_ASH_STRETCH_SPAN either side (`bf-ashelin-stretch`).
+(defconstant BF_ASH_STRETCH 0.15)
+(defconstant BF_ASH_STRETCH_SPAN 0.18) ;; seconds
+(defconstant BF_ASH_ARM_NODE 10)
+(defconstant BF_ASH_LEG_NODE 18)
+
+(defbehavior bf-ashelin-limbs-init bf-avatar ()
+  "Called by Ashelin's init, the player's and the champion's (round 78): her two joint-mods
+   (`arm-jm`, `leg-jm`), at rest (scale 1). Nothing for a model with fewer joints. No return value."
+  (when (< BF_ASH_LEG_NODE (-> self node-list length))
+    (set! (-> self arm-jm) (new 'process 'joint-mod (joint-mod-mode joint-set*) self BF_ASH_ARM_NODE))
+    (set! (-> self leg-jm) (new 'process 'joint-mod (joint-mod-mode joint-set*) self BF_ASH_LEG_NODE))
+    )
+  (none)
+  )
+
+(defun bf-ashelin-bump ((s float) (at float))
+  "0 to 1: how far S (seconds into a blow) is into the stretch around AT (its landing, seconds): 1 at
+   AT, a cosine easing to 0 BF_ASH_STRETCH_SPAN either side, 0 beyond."
+  (let ((x (/ (- s at) BF_ASH_STRETCH_SPAN)))
+    (if (< (fabs x) 1.0)
+        (* 0.5 (+ 1.0 (cos (* x (degrees 180)))))
+        0.0
+        )
+    )
+  )
+
+(defbehavior bf-ashelin-stretch bf-avatar ((busy? symbol))
+  "Every frame of her update (round 78): her right arm's scale by her punch (her whole body's while
+   BUSY? with it, or on her arms over her run), her right leg's by her kick or her jump kick, each
+   1 + BF_ASH_STRETCH times `bf-ashelin-bump` around the blow's landing; 1 otherwise. No return
+   value."
+  (when (and (-> self arm-jm) (-> self leg-jm))
+    (let ((s (* 0.0033333334 (the float (- (current-time) (-> self melee-time)))))
+          (top (-> self skel top-anim))
+          (arm 0.0)
+          (leg 0.0)
+          )
+      (cond
+        (busy?
+         (case (-> self stab-clip)
+           ((BF_ASHELIN_CLIP_PUNCH) (set! arm (bf-ashelin-bump s (* 0.0033333334 (the float BF_ASH_PUNCH_AT)))))
+           ((BF_ASHELIN_CLIP_KICK) (set! leg (bf-ashelin-bump s (* 0.0033333334 (the float BF_ASH_KICK_AT)))))
+           ((BF_ASHELIN_CLIP_JUMPKICK) (set! leg (bf-ashelin-bump s (* 0.0033333334 (the float BF_ASH_JUMPKICK_AT)))))
+           )
+         )
+        ;; her punch on the run, on her arms (`top-hit-at`, round 75)
+        ((and top (= (-> top frame-group) (-> self draw art-group data BF_ASHELIN_CLIP_PUNCH)))
+         (set! arm (bf-ashelin-bump s (* 0.0033333334 (the float BF_ASH_PUNCH_RUN_AT))))
+         )
+        )
+      (let ((ka (+ 1.0 (* BF_ASH_STRETCH arm)))
+            (kl (+ 1.0 (* BF_ASH_STRETCH leg)))
+            )
+        (set-vector! (-> self arm-jm scale) ka ka ka 1.0)
+        (set-vector! (-> self leg-jm scale) kl kl kl 1.0)
+        )
+      )
+    )
+  (none)
+  )
+
+(defbehavior bf-ashelin-run-punch-s bf-avatar ((busy? symbol))
+  "Seconds since her punch on her arms over her run began (round 78, its lunge: `bf-ashelin-update`),
+   -1.0 for none: BUSY? with a move of her whole body, or her arms playing another clip."
+  (let ((top (-> self skel top-anim)))
+    (if (and (not busy?) top (= (-> top frame-group) (-> self draw art-group data BF_ASHELIN_CLIP_PUNCH)))
+        (* 0.0033333334 (the float (- (current-time) (-> self melee-time))))
+        -1.0
+        )
+    )
+  )
+
 (defbehavior bf-ashelin-side bf-avatar ()
   "The side her stick points to against the way she faces (`bf-ashelin-face-yaw`): 1 to her right,
    -1 to her left, 0 pushed less than halfway or more ahead or back than aside."
@@ -344,11 +535,15 @@
    out, her cartwheel down, her roll slowed; standing up at once. -1: to its end (her jump kick and
    her far flip end where she lands)."
   (case clip
-    ((BF_ASHELIN_CLIP_KICK) (+ BF_ASH_KICK_AT (seconds 0.2)))
+    ((BF_ASHELIN_CLIP_KICK) BF_ASH_KICK_TIME)
     ((BF_ASHELIN_CLIP_PUNCH) BF_ASH_PUNCH_FREE)
+    ((BF_ASHELIN_CLIP_DIVE_LAND) BF_ASH_DIVE_FREE)
     ((BF_ASHELIN_CLIP_THROW) (+ BF_ASH_THROW_AT (seconds 0.1)))
-    ((BF_ASHELIN_CLIP_FLIP_LEFT BF_ASHELIN_CLIP_FLIP_RIGHT) BF_ASH_SIDE_STOP)
+    ;; round 69 (the author's wish, a landing to her side flips): the stick that started the flip is still
+    ;; pushed as she lands, so the move ended at BF_ASH_SIDE_STOP and her run hid the clip's landing
+    ((BF_ASHELIN_CLIP_FLIP_LEFT BF_ASHELIN_CLIP_FLIP_RIGHT) (+ BF_ASH_SIDE_STOP BF_ASH_SIDE_LAND))
     ((BF_ASHELIN_CLIP_ROLL) (+ BF_ASH_ROLL_FAST (seconds 0.15)))
+    ((BF_ASHELIN_CLIP_LAND) BF_ASH_FLIP_TOUCH_FREE)
     ((BF_ASHELIN_CLIP_UNKNEEL) 0)
     (else -1) ;; her hit reaction too (round 60): its time is her invulnerability
     )
@@ -394,11 +589,40 @@
         (if ground?
             (set! (-> self jumps) 0)
             )
-        ;; hit (`bf-avatar-hurt!`, round 60): her hit clip as a move, her move, reload or throw broken off
+        ;; hit (`bf-avatar-hurt!`, round 60): her hit clip as a move, her move, reload or throw broken
+        ;; off. In the air (round 70, the author's report: her hit clip froze her up there, her fall
+        ;; still in it): her hit on her upper body alone over her jump's clip, her flight going on
+        ;; knocked down (round 77, battlefront-baron.gc `bf-knock-step`): thrown, down, up, each a move
+        ;; of her whole body, facing the blast, the throw sliding her away from it (`roll-vel`)
+        (let ((k (bf-knock-step)))
+          (when (>= k 0)
+            (bf-ashelin-start! (+ BF_ASHELIN_CLIP_KNOCKED k) (bf-knock-span BF_CLASS_ASHELIN k))
+            (set! (-> self yaw) (+ (-> self knock-yaw) (degrees 180)))
+            (set-vector! (-> self roll-vel)
+                         (* BF_KNOCK_SPEED (sin (-> self knock-yaw)))
+                         0.0
+                         (* BF_KNOCK_SPEED (cos (-> self knock-yaw)))
+                         1.0
+                         )
+            (set! busy? #t)
+            )
+          )
+        (when (and (-> self hurt-new?) (not ground?))
+          (set! (-> self hurt-new?) #f)
+          (bf-avatar-top-play BF_ASHELIN_CLIP_HIT 0.0 -1.0 BF_ASH_HIT_RATE #t)
+          )
         (when (-> self hurt-new?)
           (set! (-> self hurt-new?) #f)
           (bf-ashelin-start! BF_ASHELIN_CLIP_HIT (max 1 (- (-> self hurt-until) now)))
           (set! (-> self yaw) (quaternion-y-angle (-> root quat)))
+          ;; knocked back as Jak and the Baron are (round 74, the author's wish): away from where she
+          ;; faces, BF_BARON_KNOCK_SPEED for BF_BARON_KNOCK_TIME, as a move's way (`roll-vel`, the
+          ;; flipping? speed below). Round 73's try stopped scenario 195 0.35 s into her hit, each
+          ;; time as the test's screenshots and its recording asked the frame for two sizes at once:
+          ;; the test's fault, fixed since (`smoke-shot-hold`)
+          (set-vector! (-> self roll-vel) (* (- BF_BARON_KNOCK_SPEED) (sin (-> self yaw))) 0.0
+                       (* (- BF_BARON_KNOCK_SPEED) (cos (-> self yaw))) 1.0
+                       )
           (set! busy? #t)
           )
         ;; a move past its part that counts ends at the stick or a button (`bf-ashelin-free-at`): she
@@ -419,11 +643,23 @@
         ;; (`bf-ashelin-pick-anim`), her run taking over at the stick as Jak's does
         (when (and ground? (-> self aloft?))
           (set! (-> self aloft?) #f)
-          (set! (-> self land-until) (+ now (if (= (-> self land-clip) BF_ASHELIN_CLIP_FLIP_LAND) BF_ASH_FLIP_LAND_TIME BF_ASH_LAND_TIME)))
-          ;; her far flip's move over a frame or two before she lands: its speed ends here all the same
-          (if (and (not busy?) (= (-> self land-clip) BF_ASHELIN_CLIP_FLIP_LAND))
-              (bf-ashelin-land! root)
+          (cond
+            ;; out of her far flip (round 69, the author's report: she slid on, still, as she landed):
+            ;; Jak's landing as a move of BF_ASH_FLIP_TOUCH_TIME, her speed dropped, the stick or a
+            ;; button cutting it past BF_ASH_FLIP_TOUCH_FREE (`bf-ashelin-free-at`); here, on the frame
+            ;; she touches the ground, as the flip's move can end a frame or two before (scenario 178:
+            ;; the stick held, her run took over and the landing never showed)
+            ((= (-> self land-clip) BF_ASHELIN_CLIP_FLIP_LAND)
+             (bf-ashelin-start! BF_ASHELIN_CLIP_LAND BF_ASH_FLIP_TOUCH_TIME)
+             (vector-reset! (-> self roll-vel))
+             (set! (-> root transv x) 0.0)
+             (set! (-> root transv z) 0.0)
+             (set! busy? #t)
+             )
+            (else
+              (set! (-> self land-until) (+ now BF_ASH_LAND_TIME))
               )
+            )
           )
         ;; which landing, chosen as she goes up: her far flip's clip can end a frame or two before she
         ;; lands (the test of round 58 saw none of its landing)
@@ -462,13 +698,22 @@
                (sound-play "jump")
                )
              )
-            ;; Circle: her spinning kick
+            ;; Circle: her spinning kick, the way the stick points (round 77, `bf-blow-yaw`)
             ((bf-baron-pressed? (pad-buttons circle))
              (bf-ashelin-start! BF_ASHELIN_CLIP_KICK BF_ASH_KICK_TIME)
+             (set! (-> self yaw) (bf-blow-yaw (-> self yaw)))
              )
-            ;; Square: Jak's punch, lunging ahead the way she faces (round 61)
+            ;; Square: Jak's punch, lunging ahead the way she faces (round 61); on the run (round 75,
+            ;; the author's wish), on her arms over her run, her legs running on, as her grenade
+            ;; (`top-hit-at`: it lands then). Round 77 (the author's wish: her blow walking or running,
+            ;; the way the stick points): on her arms from a walk on (the stick past its dead zone,
+            ;; halfway until then), turned at once the stick's way (`bf-blow-yaw`); standing, her
+            ;; whole body's punch the camera's way
+            ;; round 79 (the author's wish, "as Jak's"): her whole body's punch walking or running too,
+            ;; as Jak's (on her arms over her run from round 75 to 78)
             ((bf-baron-pressed? (pad-buttons square))
              (bf-ashelin-start! BF_ASHELIN_CLIP_PUNCH BF_ASH_PUNCH_TIME)
+             (set! (-> self yaw) (bf-blow-yaw (-> self yaw)))
              (set-vector! (-> self roll-vel) (* BF_ASH_PUNCH_LUNGE (sin (-> self yaw))) 0.0
                           (* BF_ASH_PUNCH_LUNGE (cos (-> self yaw))) 1.0)
              )
@@ -492,19 +737,80 @@
             )
           (set! busy? (< now (-> self melee-until)))
           )
-        ;; Circle in the air: her jump kick, flying ahead the way she faces (round 56)
+        ;; L2 in the air (round 69, the author's wish): her grenade thrown on her arms over her jump, as
+        ;; on the run (`lob-at`)
+        (when (and (not ground?) (not busy?) (bf-baron-pressed? (pad-buttons l2))
+                   (zero? (-> self reload-step)) (zero? (-> self lob-at))
+                   (time-elapsed? (-> self rocket-time) BF_ASH_THROW_GAP)
+                   (or boss? (> (-> *bf* rockets) 0))
+                   )
+          (bf-avatar-top-play BF_ASHELIN_CLIP_THROW 0.0 -1.0 1.0 #t)
+          (set! (-> self lob-at) (+ now BF_ASH_THROW_AT))
+          (set-time! (-> self rocket-time))
+          )
+        ;; Square in the air: her dive (round 79, Jak's flop): his wind-up held in the air, then straight
+        ;; down (her fall below), her blow and Jak's landing where she lands
+        (when (and (not ground?) (not busy?) (bf-baron-pressed? (pad-buttons square)))
+          (bf-ashelin-start! BF_ASHELIN_CLIP_DIVE (seconds 4))
+          (vector-reset! (-> self roll-vel))
+          (set! (-> root transv x) 0.0)
+          (set! (-> root transv z) 0.0)
+          (set! (-> root transv y) 0.0)
+          (sound-play "jump-double")
+          (set! busy? #t)
+          )
+        ;; Circle in the air: her jump kick, flying ahead the way she faces (round 56), the stick's way
+        ;; since round 77 (`bf-blow-yaw`)
         (when (and (not ground?) (not busy?) (bf-baron-pressed? (pad-buttons circle)))
           (bf-ashelin-start! BF_ASHELIN_CLIP_JUMPKICK BF_ASH_JUMPKICK_TIME)
+          (set! (-> self yaw) (bf-blow-yaw (-> self yaw)))
           (set-vector! (-> self roll-vel) (* BF_ASH_JUMPKICK_SPEED (sin (-> self yaw))) 0.0
                        (* BF_ASH_JUMPKICK_SPEED (cos (-> self yaw))) 1.0)
           (set! busy? #t)
           )
-        ;; her jump kick and her far flip end where she lands
-        (when (and busy? ground? (or (= (-> self stab-clip) BF_ASHELIN_CLIP_JUMPKICK) (= (-> self stab-clip) BF_ASHELIN_CLIP_FLIP))
+        ;; her jump kick and her far flip end where she lands; the far flip with her landing, still
+        ;; (round 69, the author's report: her landing clip played as she ran on at once, she slid
+        ;; in it): Jak's landing out of a jump, a move of BF_ASH_FLIP_TOUCH_TIME, her speed dropped;
+        ;; the stick or a button cuts it past BF_ASH_FLIP_TOUCH_FREE (`bf-ashelin-free-at`). Mostly
+        ;; started above, as she touches the ground (her landing); here when she never left it long
+        (when (and busy? ground? (or (= (-> self stab-clip) BF_ASHELIN_CLIP_JUMPKICK) (= (-> self stab-clip) BF_ASHELIN_CLIP_FLIP)
+                                     (= (-> self stab-clip) BF_ASHELIN_CLIP_DIVE)
+                                     )
                    (time-elapsed? (-> self melee-time) (seconds 0.1))
                    )
-          (bf-ashelin-land! root)
-          (set! busy? #f)
+          (cond
+            ;; her dive lands (round 79): her blow all around her feet, Jak's landing as a move
+            ((= (-> self stab-clip) BF_ASHELIN_CLIP_DIVE)
+             (let ((at (vector-copy! (new 'stack-no-clear 'vector) (-> root trans))))
+               (+! (-> at y) (meters 0.8))
+               (bf-jak-strike at (the-as vector #f) BF_ASH_DIVE_RADIUS BF_ASH_DIVE_DAMAGE 'spin)
+               )
+             (sound-play "flop-hit")
+             (if (not boss?)
+                 (cpad-set-buzz! (-> *cpad-list* cpads 0) 1 153 (seconds 0.1))
+                 )
+             (if (not boss?)
+                 (bf-combat!)
+                 )
+             (bf-ashelin-start! BF_ASHELIN_CLIP_DIVE_LAND BF_ASH_DIVE_LAND_TIME)
+             (vector-reset! (-> self roll-vel))
+             (set! (-> root transv x) 0.0)
+             (set! (-> root transv z) 0.0)
+             (set! (-> self aloft?) #f)
+             (set! (-> self land-until) 0)
+             )
+            ((= (-> self stab-clip) BF_ASHELIN_CLIP_FLIP)
+             (bf-ashelin-start! BF_ASHELIN_CLIP_LAND BF_ASH_FLIP_TOUCH_TIME)
+             (vector-reset! (-> self roll-vel))
+             (set! (-> root transv x) 0.0)
+             (set! (-> root transv z) 0.0)
+             (set! (-> self aloft?) #f)
+             )
+            (else
+              (bf-ashelin-land! root)
+              (set! busy? #f)
+              )
+            )
           )
         ;; a move's clip that started late: its parts and its end as late (round 57: her grenade
         ;; could leave before her arm threw it)
@@ -534,21 +840,7 @@
             ((BF_ASHELIN_CLIP_PUNCH)
              (when (time-elapsed? (-> self melee-time) BF_ASH_PUNCH_AT)
                (set! (-> self melee-step) 2)
-               ;; Jak's punch's two spheres: around her chest, around her right forearm
-               (let ((at (vector-copy! (new 'stack-no-clear 'vector) (-> self root trans)))
-                     (arm (vector-copy! (new 'stack-no-clear 'vector) (-> self root trans)))
-                     )
-                 (+! (-> at y) BF_JAK_PUNCH_HEIGHT)
-                 (if (and (nonzero? (-> self node-list)) (< BF_ASH_ELBOW_NODE (-> self node-list length)))
-                     (vector<-cspace! arm (-> self node-list data BF_ASH_ELBOW_NODE))
-                     (vector-copy! arm at)
-                     )
-                 (bf-jak-strike at arm BF_JAK_PUNCH_RADIUS BF_ASH_PUNCH_DAMAGE 'punch)
-                 )
-               (sound-play "punch") ;; Jak's punch's (the Baron's slash plays it too)
-               (if (not boss?)
-                   (bf-combat!)
-                   )
+               (bf-ashelin-punch-hit boss?)
                )
              )
             ((BF_ASHELIN_CLIP_JUMPKICK)
@@ -563,10 +855,17 @@
              )
             )
           )
+        ;; her limbs stretched as her blows land (round 78)
+        (bf-ashelin-stretch busy?)
         ;; her grenade thrown on the run leaves her hand (`lob-at`)
         (when (and (nonzero? (-> self lob-at)) (>= now (-> self lob-at)))
           (set! (-> self lob-at) 0)
           (bf-ashelin-lob)
+          )
+        ;; her punch on the run lands (round 75, `top-hit-at`)
+        (when (and (nonzero? (-> self top-hit-at)) (>= now (-> self top-hit-at)))
+          (set! (-> self top-hit-at) 0)
+          (bf-ashelin-punch-hit boss?)
           )
         ;; her reload, on her arms over her legs' clip (round 57: she runs or walks meanwhile, the
         ;; author's wish; as a move of her whole body she stood still): Triangle with rounds
@@ -594,9 +893,13 @@
         (if (and (nonzero? (-> self reload-step)) (>= now (-> self reload-until)))
             (set! (-> self reload-step) 0)
             )
-        ;; L1 held on the ground: she kneels, facing her aim; let go: she stands up again (a move)
+        ;; L1 held on the ground: she kneels, facing her aim; let go: she stands up again (a move).
+        ;; Not with the stick pushed (round 78, the author's report: L1 still held as her roll ended,
+        ;; she knelt at once, stopped dead; her roll, L1 and the stick, runs on into her run)
         (cond
-          ((and ground? (not busy?) (bf-baron-held? (pad-buttons l1)))
+          ((and ground? (not busy?) (bf-baron-held? (pad-buttons l1))
+                (or (-> self crouch?) (>= 0.0 (vector-length (bf-baron-stick (new 'stack-no-clear 'vector)))))
+                )
            (when (not (-> self crouch?))
              (set! (-> self crouch?) #t)
              (set-time! (-> self stab-time))
@@ -612,12 +915,45 @@
            )
           )
         ;; R1 held: both pistols in turn, facing her aim, rounds in her magazine, not reloading
-        (let ((firing? (and (not busy?) (zero? (-> self reload-step)) (zero? (-> self lob-at)) (bf-baron-held? (pad-buttons r1)))))
-          (when firing?
-            (set! (-> self yaw) (bf-ashelin-face-yaw))
-            (if (and (> (-> mag 0) 0) (time-elapsed? (-> self fire-time) BF_ASH_FIRE_GAP))
+        (let ((firing? (and (not busy?) (zero? (-> self reload-step)) (zero? (-> self lob-at)) (zero? (-> self top-hit-at))
+                            (bf-baron-held? (pad-buttons r1))
+                            )
+                       )
+              )
+          ;; round 69 (the author's wish: her shots left before her pistols pointed): her arms down,
+          ;; R1 raises them first (her firing clip's first frame, at speed 0, eased in over
+          ;; BF_ASH_RAISE), and her first shot leaves then (`shot-at`), R1 let go meanwhile or not
+          (when (and firing? (zero? (-> self shot-at)) (> (-> mag 0) 0) (time-elapsed? (-> self fire-time) BF_ASH_ARMS_DOWN))
+            (let ((anim (the-as art-joint-anim (-> self draw art-group data BF_ASHELIN_CLIP_FIRE))))
+              (bf-avatar-top-play BF_ASHELIN_CLIP_FIRE (-> anim artist-base) -1.0 0.0 #f)
+              )
+            (if (-> self skel top-anim)
+                (set! (-> self skel top-anim interp) 0.05)
+                )
+            (set! (-> self shot-at) (+ now BF_ASH_RAISE))
+            )
+          (cond
+            ((nonzero? (-> self shot-at))
+             (if (-> self skel top-anim)
+                 (seek! (-> self skel top-anim interp) 1.0 (/ dt (* (the float BF_ASH_RAISE) (/ 1.0 300.0))))
+                 )
+             (set! (-> self yaw) (bf-ashelin-face-yaw))
+             (cond
+               ((or busy? (nonzero? (-> self reload-step)) (<= (-> mag 0) 0))
+                (set! (-> self shot-at) 0)
+                )
+               ((>= now (-> self shot-at))
+                (set! (-> self shot-at) 0)
                 (bf-ashelin-shot)
                 )
+               )
+             )
+            (firing?
+             (set! (-> self yaw) (bf-ashelin-face-yaw))
+             (if (and (> (-> mag 0) 0) (time-elapsed? (-> self fire-time) BF_ASH_FIRE_GAP))
+                 (bf-ashelin-shot)
+                 )
+             )
             )
           ;; her run toward the stick against the camera, a walk while she fires or aims, still
           ;; kneeling or in a move; a side flip's way across
@@ -631,13 +967,24 @@
                                            (= (-> self stab-clip) BF_ASHELIN_CLIP_ROLL)
                                            (= (-> self stab-clip) BF_ASHELIN_CLIP_FLIP)
                                            (= (-> self stab-clip) BF_ASHELIN_CLIP_JUMPKICK)
+                                           ;; her dive and its landing, still across (round 79)
+                                           (= (-> self stab-clip) BF_ASHELIN_CLIP_DIVE)
+                                           (= (-> self stab-clip) BF_ASHELIN_CLIP_DIVE_LAND)
+                                           ;; her knock back after a hit (round 74)
+                                           (= (-> self stab-clip) BF_ASHELIN_CLIP_HIT)
+                                           ;; her knockdown (round 77)
+                                           (= (-> self stab-clip) BF_ASHELIN_CLIP_KNOCKED)
+                                           (= (-> self stab-clip) BF_ASHELIN_CLIP_DOWN)
+                                           (= (-> self stab-clip) BF_ASHELIN_CLIP_UP)
                                            )
                                  )
                             )
                  ;; aiming, she walks, but runs when the stick is pushed far toward her aim
                  ;; (firing while she runs ahead, the author's wish, round 56)
+                 ;; round 75 (the author's wish): her spinning kick on the ground leaves her run going, as
+                 ;; Jak's spin kick keeps his
                  (top (cond
-                        ((or busy? (-> self crouch?)) 0.0)
+                        ((or (and busy? (not (and ground? (= (-> self stab-clip) BF_ASHELIN_CLIP_KICK)))) (-> self crouch?)) 0.0)
                         ((and aiming?
                               (not (and (< 0.8 push)
                                         (< (fabs (deg-diff (-> self yaw) (atan (-> stick x) (-> stick z)))) BF_ASH_AIM_AHEAD)
@@ -652,26 +999,59 @@
                  (want-yaw (if (< 0.1 push) (atan (-> stick x) (-> stick z)) (-> self yaw)))
                  (yaw0 (-> self yaw))
                  )
+            ;; her run's stop (round 68, the author's wish "as Jak, his foot planted to brake"): the
+            ;; stick let go at a run, on the ground, no move nor aim; the stick pushed again ends it
+            (cond
+              ((< 0.3 push)
+               (set! (-> self stop-until) 0)
+               )
+              ((and ground? (not busy?) (not aiming?) (not (-> self crouch?))
+                    (< BF_ASH_STOP_FROM (vector-xz-length (-> root transv)))
+                    (>= now (-> self stop-until))
+                    )
+               (set! (-> self stop-until) (+ now BF_ASH_STOP_TIME))
+               )
+              )
             (cond
               (flipping?
                ;; a roll at full speed, then slowing to a stop as it ends; a side flip across while
                ;; her cartwheel is in the air, still for its landing
                (let ((f (case (-> self stab-clip)
+                          ;; round 78 (the author's wish, "as Jak's moves chain"): the stick held, her
+                          ;; roll keeps its speed to its end, and her run takes over from there
+                          ;; (`bf-ashelin-free-at`), no stop between
                           ((BF_ASHELIN_CLIP_ROLL)
-                           (fmax 0.0 (fmin 1.0 (/ (the float (- (-> self melee-until) now))
-                                                  (the float (- BF_ASH_ROLL_TIME BF_ASH_ROLL_FAST))
-                                                  )
-                                           )
+                           (fmax (fmin 1.0 (/ (* push BF_ASH_RUN) BF_ASH_ROLL_SPEED))
+                                 (fmax 0.0 (fmin 1.0 (/ (the float (- (-> self melee-until) now))
+                                                        (the float (- BF_ASH_ROLL_TIME BF_ASH_ROLL_FAST))
+                                                        )
+                                                 )
+                                       )
                                  )
                            )
-                          ;; her punch's lunge: at once, then slowing, still past Jak's punch
+                          ;; her punch's lunge: at once, then slowing, still past Jak's punch; round
+                          ;; 78: never slower than the stick's run, which goes on past it
                           ((BF_ASHELIN_CLIP_PUNCH)
                            (let ((s (* 0.0033333334 (the float (- now (-> self melee-time))))))
-                             (if (< s 0.35)
-                                 (exp (- (/ (fmax 0.0 (- s 0.03)) BF_ASH_PUNCH_SLOW)))
-                                 0.0
-                                 )
+                             (fmax (/ (* push BF_ASH_RUN) BF_ASH_PUNCH_LUNGE)
+                                   (if (< s 0.35)
+                                       (exp (- (/ (fmax 0.0 (- s 0.03)) BF_ASH_PUNCH_SLOW)))
+                                       0.0
+                                       )
+                                   )
                              )
+                           )
+                          ;; her knock back (round 74): BF_BARON_KNOCK_TIME, then still
+                          ((BF_ASHELIN_CLIP_HIT)
+                           (if (time-elapsed? (-> self melee-time) BF_BARON_KNOCK_TIME) 0.0 1.0)
+                           )
+                          ;; thrown to the ground (round 77): away from the blast, slowing to 1/e every
+                          ;; BF_KNOCK_SLOW; still while down and getting up
+                          ((BF_ASHELIN_CLIP_KNOCKED)
+                           (exp (- (/ (* 0.0033333334 (the float (- now (-> self melee-time)))) BF_KNOCK_SLOW)))
+                           )
+                          ((BF_ASHELIN_CLIP_DOWN BF_ASHELIN_CLIP_UP)
+                           0.0
                            )
                           ((BF_ASHELIN_CLIP_FLIP_LEFT BF_ASHELIN_CLIP_FLIP_RIGHT)
                            (if (and (time-elapsed? (-> self melee-time) BF_ASH_SIDE_GO)
@@ -700,6 +1080,19 @@
                       )
                   (+! (-> root transv x) (-> dv x))
                   (+! (-> root transv z) (-> dv z))
+                  )
+                ;; her punch on the run (round 78, the author's report: it went nowhere): Jak's punch's
+                ;; lunge the way she faces, BF_ASH_PUNCH_LUNGE slowing to 1/e every BF_ASH_PUNCH_SLOW,
+                ;; while faster than her run, which goes on at its own speed past it
+                (let ((s (bf-ashelin-run-punch-s busy?)))
+                  (when (and (<= 0.0 s) (< s 0.35))
+                    (let ((v (* BF_ASH_PUNCH_LUNGE (exp (- (/ (fmax 0.0 (- s 0.03)) BF_ASH_PUNCH_SLOW))))))
+                      (when (< (vector-xz-length (-> root transv)) v)
+                        (set! (-> root transv x) (* v (sin (-> self yaw))))
+                        (set! (-> root transv z) (* v (cos (-> self yaw))))
+                        )
+                      )
+                    )
                   )
                 )
               )
@@ -758,6 +1151,12 @@
                  )
              )
            )
+          ;; her dive (round 79, Jak's flop): held in the air for his wind-up, then straight down
+          ((and busy? (= (-> self stab-clip) BF_ASHELIN_CLIP_DIVE))
+           (set! (-> root transv y)
+                 (if (time-elapsed? (-> self melee-time) BF_ASH_DIVE_HOVER) (- BF_ASH_DIVE_FALL) 0.0)
+                 )
+           )
           (else
             (-! (-> root transv y) (* gravity dt))
             )
@@ -803,9 +1202,24 @@
          )
     (cond
       ((< now (-> self melee-until)) (-> self stab-clip))
+      ;; round 79 (the author's wish, "as Jak"): her kick's, punch's or dive's end playing on to its
+      ;; last key while she stands still, as Jak's stance plays his (target-anim.gc); her walk or run
+      ;; takes over at once as she moves
+      ((and (or (= (-> self anim) BF_ASHELIN_CLIP_KICK) (= (-> self anim) BF_ASHELIN_CLIP_PUNCH)
+                (= (-> self anim) BF_ASHELIN_CLIP_DIVE_LAND)
+                )
+            (< speed (meters 0.5))
+            (not (-> self crouch?))
+            (not (time-elapsed? (-> self ground-time) (seconds 0.15)))
+            (not (ja-done? 0))
+            )
+       (-> self anim)
+       )
       ((< now (-> self dive-until)) BF_ASHELIN_CLIP_FLIP)
       ((time-elapsed? (-> self ground-time) (seconds 0.15)) BF_ASHELIN_CLIP_JUMP)
       ((and (< now (-> self land-until)) (< speed (meters 0.5)) (not (-> self crouch?))) (-> self land-clip))
+      ;; her run's stop (round 68), slowing down
+      ((and (< now (-> self stop-until)) (< speed (meters 4.5)) (not (-> self crouch?))) BF_ASHELIN_CLIP_STOP)
       ((-> self crouch?)
        (if (time-elapsed? (-> self stab-time) BF_ASH_KNEEL_TIME) BF_ASHELIN_CLIP_KNEEL_IDLE BF_ASHELIN_CLIP_KNEEL)
        )
@@ -858,11 +1272,28 @@
       ((BF_ASHELIN_CLIP_KICK)
        (ja :num! (seek! max BF_ASH_KICK_RATE))
        )
+      ;; round 79: her Mixamo hit at Jak's hit's pace
+      ((BF_ASHELIN_CLIP_HIT)
+       (ja :num! (seek! max BF_ASH_HIT_RATE))
+       )
       ((BF_ASHELIN_CLIP_UNKNEEL)
        (ja :num! (seek! max BF_ASH_UNKNEEL_RATE))
        )
       ((BF_ASHELIN_CLIP_ROLL)
        (ja :num! (seek! max BF_ASH_ROLL_RATE))
+       )
+      ;; round 68: her run's stop; Jak's roll-flip-land at 0.3 (her far flip's landing in round 68, no
+      ;; longer played: her far flip lands in Jak's jump landing since round 69)
+      ((BF_ASHELIN_CLIP_STOP)
+       (ja :num! (seek! max BF_ASH_STOP_RATE))
+       )
+      ((BF_ASHELIN_CLIP_FLIP_LAND)
+       (ja :num! (seek! max 0.3))
+       )
+      ;; her jump kick (1.1 s of keys) at BF_ASH_JUMPKICK_RATE (round 78: 0.5 since round 69, 2.2 s, the
+      ;; author finding it too slow): over in BF_ASH_JUMPKICK_TIME
+      ((BF_ASHELIN_CLIP_JUMPKICK)
+       (ja :num! (seek! max BF_ASH_JUMPKICK_RATE))
        )
       ((BF_ASHELIN_CLIP_FLIP)
        ;; her far flip out of a roll: the clip (BF_ASH_FLIP_TIME at rate 1) over her time in the air,
@@ -887,6 +1318,9 @@
 ;; ---------------------------------------------------------------------------------------------
 
 (defconstant BF_ASH_KEEP_NEAR (meters 10)) ;; she backs off from a foe closer than this
+;; but holds her ground against one this close (round 79, the author's report: the Baron's blows never
+;; reached her; she backed off from any foe under 10 m), her kick and punch at it
+(defconstant BF_ASH_HOLD_NEAR (meters 5))
 (defconstant BF_ASH_KEEP_FAR (meters 24))  ;; and runs at one farther
 (defconstant BF_ASH_FIRE_REACH (meters 36)) ;; she fires at a foe this close
 (defconstant BF_ASH_KICK_NEAR (meters 3))  ;; she kicks a foe this close
@@ -899,7 +1333,7 @@
   "Every frame before her moves (`bf-ashelin-update`): her pad pressed as a player would. Four times
    a second she looks for her foe (`bf-boss-pick-foe`), or, none in sight, for a point to take
    (`bf-boss-pick-goal`). With a foe, she keeps between BF_ASH_KEEP_NEAR and BF_ASH_KEEP_FAR of it,
-   kicks it within BF_ASH_KICK_NEAR (Circle), fires bursts (R1) at it within BF_ASH_FIRE_REACH,
+   holds her ground once it is within BF_ASH_HOLD_NEAR (round 79), kicks it within BF_ASH_KICK_NEAR (Circle), fires bursts (R1) at it within BF_ASH_FIRE_REACH,
    her magazine reloading itself once empty, throws a grenade (L2) at one farther than BF_ASH_LOB_MIN
    every BF_ASH_LOB_EVERY, and flips aside (R2, her stick to a side) every 2.5 to 4.5 s. Stuck, she
    jumps, jumps again in the air, then goes around for 1.5 s, as the Baron does."
@@ -932,6 +1366,10 @@
       (cond
         ((< now (-> self wander-until))
          (vector-copy! (-> self move) (-> self wander-dir))
+         )
+        ;; a foe at arm's reach: she stands and fights (round 79)
+        ((and fight? (< (-> self foe-dist) BF_ASH_HOLD_NEAR))
+         (vector-reset! (-> self move))
          )
         ((and fight? (< (-> self foe-dist) BF_ASH_KEEP_NEAR))
          (vector-normalize-copy! (-> self move) to -1.0)
@@ -984,9 +1422,12 @@
       ;; her fight
       (when (and fight? ground? (not busy?))
         (cond
-          ;; a foe at her feet: her kick
+          ;; a foe at her feet: her kick, 0.6 s apart at the soonest (round 79: Jak's spin kick, 0.33 s,
+          ;; came again and again)
           ((< (-> self foe-dist) BF_ASH_KICK_NEAR)
-           (set! (-> pad buttons) (the-as uint (pad-buttons circle)))
+           (if (time-elapsed? (-> self melee-time) (seconds 0.6))
+               (set! (-> pad buttons) (the-as uint (pad-buttons circle)))
+               )
            )
           ;; a flip aside now and then: R2, her stick across her aim for this frame
           ((and (< (-> self foe-dist) BF_ASH_FIRE_REACH) (< (-> self dodge-until) now))
