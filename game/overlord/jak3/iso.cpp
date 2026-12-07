@@ -1,7 +1,9 @@
 #include "iso.h"
 
+#include <cstdlib>
 #include <cstring>
 
+#include "common/log/log.h"
 #include "common/util/Assert.h"
 
 #include "game/overlord/jak3/dma.h"
@@ -787,6 +789,10 @@ void ProcessMusic() {
       vsd.movie_art_load = 0;
       vsd.sound_handler = 0;
       ovrld_log(LogCategory::VAG_SETUP, "ProcessMusic is changing the music to {}", vsd.name);
+      // MOD battlefront -- with OG_SOUND_LOG set, the music the game streams now (round 74)
+      if (std::getenv("OG_SOUND_LOG")) {
+        lg::info("[SOUND] music {}", vsd.name);
+      }
       PlayMusicStream(&vsd);
     }
   }

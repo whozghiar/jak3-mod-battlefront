@@ -1,5 +1,7 @@
 #include "MercExtract.h"
 
+#include <tuple>
+
 #include "common/log/log.h"
 #include "common/util/gltf_util.h"
 
@@ -14,7 +16,11 @@ void extract(const std::string& name,
              u32 tex_offset) {
   ASSERT(out.new_vertices.empty());
 
-  std::map<std::pair<int, int>, tfrag3::MercDraw> draw_by_material;
+  // one draw per primitive, keyed (material, node, primitive): two primitives of one material (a
+  // mirrored copy of a prop, a blade drawn with a material of the mesh) each keep their own index
+  // range; keyed by (material, node) alone the second one's range replaced the first's, which was
+  // never drawn (the Battlefront mod's Ashelin showed one pistol of two)
+  std::map<std::tuple<int, int, int>, tfrag3::MercDraw> draw_by_material;
   int mesh_count = 0;
   int prim_count = 0;
   int joints = 3;
@@ -77,7 +83,7 @@ void extract(const std::string& name,
         }
 
         // real draw details will be filled out in the next loop.
-        auto& draw = draw_by_material[{prim.material, n.node_idx}];
+        auto& draw = draw_by_material[{prim.material, n.node_idx, prim_count}];
         draw.mode = gltf_util::make_default_draw_mode();  // todo rm
         draw.tree_tex_id = 0;                             // todo rm
         draw.num_triangles += prim_indices.size() / 3;
@@ -100,7 +106,7 @@ void extract(const std::string& name,
   out.new_model.max_draws = 0;
 
   for (const auto& [key, d_] : draw_by_material) {
-    int mat_idx = key.first;
+    int mat_idx = std::get<0>(key);
     if (mat_idx < 0 || !gltf_util::material_has_envmap(model.materials[mat_idx]) ||
         !gltf_util::envmap_is_valid(model.materials[mat_idx])) {
       gltf_util::process_normal_merc_draw(model, out, tex_offset, e, mat_idx, d_);

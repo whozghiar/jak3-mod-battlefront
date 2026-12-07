@@ -393,6 +393,22 @@ ExtractorErrorCode run_mod_models(const fs::path& iso_data_path, const std::stri
     args.push_back("--iso");
     args.push_back(game + "=" + iso->string());
   }
+  // MOD battlefront (round 68): the games whose discs a mod uses if they are installed (a sound
+  // taken off it), its manifest's "optional_games": passed on when found, skipped otherwise
+  const auto optional = parse_commented_json(file_util::read_text_file(manifest), manifest.string())
+                            .value("optional_games", std::vector<std::string>{});
+  for (const auto& game : optional) {
+    if (game == game_name) {
+      continue;
+    }
+    const auto iso = find_game_iso(game, iso_data_path);
+    if (iso) {
+      args.push_back("--iso");
+      args.push_back(game + "=" + iso->string());
+    } else {
+      lg::info("mod models: {} is not installed, its parts are left out", game);
+    }
+  }
   lg::info("mod models: {}", manifest.string());
   const int code = run_program(args);
   if (code != 0) {

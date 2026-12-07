@@ -2029,6 +2029,19 @@
                                         :max-inv-scale 1.0
                                         :switch-immediate #t
                                         )
+                                      ;; MOD battlefront -- the Spargus war zone's level (bf-spargus,
+                                      ;; at Spargus's own coordinates, its map-wascity in its own
+                                      ;; texture page): waswide's map (round 73)
+                                      (new 'static 'minimap-table-entry
+                                        :corner (new 'static 'vector :x 5270364.0 :z -3660800.0)
+                                        :level-name 'bf-spargus
+                                        :tex-name "map-wascity"
+                                        :meters-per-texel 22118.4
+                                        :pos-scale 5662310.5
+                                        :min-inv-scale 0.5
+                                        :max-inv-scale 1.0
+                                        :switch-immediate #t
+                                        )
                                       (new 'static 'minimap-table-entry
                                         :corner (new 'static 'vector :x -2048000.0 :z -2338816.0)
                                         :level-name 'desert

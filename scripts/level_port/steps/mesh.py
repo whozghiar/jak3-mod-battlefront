@@ -24,6 +24,8 @@ Manifest, on the level:
       converted by the builder.
     "post_width": meters,
     "palette": {"ambient": 110.0, "sun": 100.0}     palette scales, for a vertex of full shading
+    "clear": [{"at": [x, y, z], "radius": meters}]  optional: no prop within radius of a point
+             (across, in meters), whatever its etype
   }
 Inputs: the source game's actors, and the ripped models in decompiler_out/<game>/levels/.
 """
@@ -134,10 +136,16 @@ def write_level(port, level):
     def group(material):
         return groups.setdefault(material, ([], []))
 
+    clears = cfg.get("clear", [])
+
+    def cleared(actor):
+        t = actor["trans"]
+        return any((t[0] - c["at"][0]) ** 2 + (t[2] - c["at"][2]) ** 2 < c["radius"] ** 2 for c in clears)
+
     for src in level.sources:
         for actor in port.story.level_actors(src):
             etype = actor["etype"]
-            if etype not in props:
+            if etype not in props or cleared(actor):
                 continue
             if etype not in models:
                 models[etype] = load_model(port, level, etype)

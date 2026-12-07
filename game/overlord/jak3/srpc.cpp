@@ -1,5 +1,8 @@
 #include "srpc.h"
 
+#include <cstdlib>
+
+#include "common/log/log.h"
 #include "common/util/Assert.h"
 
 #include "game/overlord/jak3/iso.h"
@@ -136,6 +139,16 @@ void* RPC_Player(unsigned int, void* msg, int size) {
                   (int)(sound->params).pitch_mod, (int)(sound->params).bend);
               sound->id = id;
               sound->sound_handle = handle;
+              // MOD battlefront -- with the OG_SOUND_LOG environment variable set, each sound the
+              // game starts by name is logged: played (a voice took it), unvoiced (a loaded bank
+              // holds it, but it did not start: no voice free, too many of it at once) or MISSING
+              // (no loaded bank holds the name). The mod's smoke tests read it (round 74).
+              static const bool s_sound_log = std::getenv("OG_SOUND_LOG") != nullptr;
+              if (s_sound_log) {
+                lg::info("[SOUND] {} {}",
+                         handle != 0 ? "played" : (get_status != 0 ? "unvoiced" : "MISSING"),
+                         sound->name.data);
+              }
               if (handle != 0) {
                 if ((sound->params.mask & 0x800) != 0) {
                   snd_SetSoundReg(sound->sound_handle, 0, sound->params.reg[0]);

@@ -105,6 +105,7 @@
 (hash-table-set! *file-entry-map* "bf-spider-blue-ag.go" #f)
 (hash-table-set! *file-entry-map* "bf-krew-ag.go" #f)
 (hash-table-set! *file-entry-map* "bf-krew-clone-ag.go" #f)
+(hash-table-set! *file-entry-map* "bf-sig-ag.go" #f)
 
 (cgo-file "game.gd" '("$OUT/obj/gcommon.o" "$OUT/obj/gstate.o" "$OUT/obj/gstring.o" "$OUT/obj/gkernel.o"))
 
@@ -484,6 +485,8 @@
 ;; both war zones' levels (bf-havenj2.gd, bf-spargus.gd: their ports' "custom_models", "build": false)
 (build-actor "bf-krew" :framerate 15.0)
 (build-actor "bf-krew-clone" :framerate 15.0)
+;; Sig (round 70, battlefront-sig.gc): Jak 2's sig-lod0, its clips at 30 keys a second
+(build-actor "bf-sig" :framerate 30.0)
 
 ;;;;;;;;;;;;;;;;;;;;;
 ;; ANIMATIONS
@@ -538,12 +541,22 @@
 
 (copy-vag-files "COM" "ENG" "FRE" "GER" "INT" "ITA" "SPA")
 
+;; MOD battlefront (rounds 68 and 71): COMMON with the mod's sounds of other banks appended under
+;; the mod's names (bf-get-green... of Jak 1's disc, when installed; Jak 3's gun sounds of its mode
+;; banks, bf-red-fire...; Jak 2's bf-krew-spawn), as the install took them off the player's discs
+;; (scripts/modding/mod_models.py "sounds" in custom_assets/jak3/models/models.jsonc); else the
+;; disc's own COMMON, as before
+(if (file-exists? "custom_assets/jak3/sounds/sfx/BFSOUNDS/metadata.txt")
+    (append-sbk "COMMON" "BFSOUNDS")
+    (copy-sbk-files "COMMON")
+    )
+
 (copy-sbk-files
   "BBUSH1" "BBUSH2" "BLOW1" "BLOW2" "BLOW3H" "BLOWBAR1"
   "BLOWBAR2" "BLOWBAR3" "BOMBBOT1" "CITYALTH" "CITYBB1" "CITYBBF"
   "CITYBBH" "CITYCARH" "CITYFFH" "CITYGRID" "CITYHQ1" "CITYHQ2"
   "CITYHQ3" "CITYKGF" "CITYMHF" "CITYPEDH" "CITYPROT" "CMBTASK1"
-  "CMBTASK2" "CMBTASK3" "COMMON" "COMMONJ" "CTYGNBH" "CTYINDH"
+  "CMBTASK2" "CMBTASK3" "COMMONJ" "CTYGNBH" "CTYINDH"
   "CTYPORTH" "CTYPRTDH" "CTYSLMAH" "CTYSLMBH" "CTYSLMCH" "CTYSNIP1"
   "DARKECO1" "DESBATL1" "DESBATL2" "DESBOS1" "DESBOS2" "DESBST1"
   "DESERT1" "DESERT2" "DESERT3" "DESERT4" "DESERT5" "DESERT6"

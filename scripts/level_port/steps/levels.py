@@ -983,6 +983,8 @@ def import_fr3(ctx, level):
         # Unreachable backdrops (kilometers of mountains) would blow the collide hash grid up.
         out["collision_bounds"] = level["collision_bounds"]
     hidden = ctx.port.story.hidden_prototypes(level.sources)
+    # the level's own: background prototypes the port leaves out whatever the story (a mod's choice)
+    hidden += [p for p in level.get("hide_prototypes", []) if p not in hidden]
     if hidden:
         out["hide_prototypes"] = hidden
     return out

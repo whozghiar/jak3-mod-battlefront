@@ -4,6 +4,8 @@
 // then task extract.
 {
   "games": ["jak2", "jak3"],
+  // Jak 1's disc, used when it is installed: its green and red eco sounds ("sounds" at the end)
+  "optional_games": ["jak1"],
   "rips": {
     "jak2/dig1": "DG1.DGO",
     "jak2/drillmtn": "DRILLMTN.DGO",
@@ -12,6 +14,7 @@
     "jak2/ldjakbrn-pris": "LDJAKBRN.DGO",
     "jak2/oracle": "ORACLE.DGO",
     "jak2/casboss": "CAB.DGO",
+    "jak2/atollext": "ATE.DGO",
     "jak3/ctypesa": "CTYPESA.DGO",
     "jak3/ctypesc": "CTYPESC.DGO",
     "jak3/desoasis": "DESOASIS.DGO"
@@ -95,10 +98,56 @@
     // three of which his R2 calls. Baked into both war zones' levels (the ports' "custom_models"),
     // built once by game.gp.
     "bf-krew": {
-      "mesh": "jak2/casboss/krew-lowres-lod0.glb"
+      "mesh": "jak2/casboss/krew-lowres-lod0.glb",
+      // his hover's bob (0.72 m in his idle, 0.56 m gliding, his firing clip 0.9 m lower) read as
+      // hops on a player's character (round 65, the author's report): a quarter of it left, every
+      // clip he floats in at one height
+      "steady": {"joint": "main", "height": 2.0, "keep": 0.25,
+                 "clips": ["krew-lowres-idle", "krew-lowres-run", "krew-lowres-run-left",
+                           "krew-lowres-run-right", "krew-lowres-fire-straight",
+                           "krew-lowres-activate-clone"]},
+      // his chair's fan: 20 m under the ground in his clips but his firing one, where it showed under
+      // his chair as he fired (round 68, the author's report): under the ground in all of them
+      "hide_joints": {"fan": -20.0}
+    },
+    // Sig (round 70, the author's wish; "Sieg" in French), the Freedom League's second special
+    // character: Jak 2's Sig of his missions beside Jak (sig-lod0, the atoll's, his gun in hand), the
+    // clips his moves play, in this order (battlefront-sig.gc BF_SIG_CLIP_*). Baked into both war
+    // zones' levels as Krew is (the ports' "custom_models"), built once by game.gp.
+    "bf-sig": {
+      "mesh": "jak2/atollext/sig-lod0.glb",
+      "clips": ["sig-ready0", "sig-walk", "sig-chased-run0", "sig-standing-jump-wind-up",
+                "sig-standing-jump-in-air", "sig-standing-jump-land", "sig-upper-shoot",
+                "sig-blast-forward", "sig-charge-to-crouch", "sig-charge0", "sig-whip-forward",
+                "sig-yellow-hit-forward0", "sig-die-in-place0", "sig-whip-left"],
+      "clips_only": true,
+      // his reload (round 74, the author's report: round 73's, Jak 2's gun slap alone, was no
+      // reload): his gun brought down before him in his left hand, his head bent over it, his right
+      // hand raised and slapped down on it, then his gun back up to his ready pose; Jak 2's gun fix
+      // (sig-gun-fix-start, sig-gun-fix-hit), joined to his ready pose by eased keys (tween)
+      "made_clips": [
+        {"name": "sig-reload-down", "tween": [["sig-ready0", 0], ["sig-gun-fix-start", 8]], "count": 6, "temp": true},
+        {"name": "sig-reload-look", "from": "sig-gun-fix-start", "keys": [8, 41], "temp": true},
+        {"name": "sig-reload-slap", "from": "sig-gun-fix-hit", "keys": [0, 12], "temp": true},
+        {"name": "sig-reload-up", "tween": [["sig-gun-fix-hit", 11], ["sig-ready0", 0]], "count": 8, "temp": true},
+        {"name": "sig-reload", "concat": ["sig-reload-down", "sig-reload-look", "sig-reload-slap", "sig-reload-up"]},
+        // knocked down (round 77, the author's wish): thrown back (Jak 2's hard hit), then down on his
+        // back (his death's last pose, reached in 8 eased keys, held), then up (eased from it to his
+        // hard hit's landing crouch, then that clip's rise to his ready pose)
+        {"name": "sig-knocked", "from": "sig-hard-hit0"},
+        {"name": "sig-fall", "tween": [["sig-hard-hit0", 18], ["sig-die-in-place0", 59]], "count": 8, "temp": true},
+        {"name": "sig-lie", "from": "sig-die-in-place0", "hold": [59, 22], "temp": true},
+        {"name": "sig-down", "concat": ["sig-fall", "sig-lie"]},
+        {"name": "sig-rise", "tween": [["sig-die-in-place0", 59], ["sig-hard-hit-land", 4]], "count": 12, "temp": true},
+        {"name": "sig-rise-end", "from": "sig-hard-hit-land", "keys": [4, 23], "temp": true},
+        {"name": "sig-get-up", "concat": ["sig-rise", "sig-rise-end"]}
+      ]
     },
     "bf-krew-clone": {
-      "mesh": "jak2/casboss/krew-clone-lod0.glb"
+      "mesh": "jak2/casboss/krew-clone-lod0.glb",
+      // its hologram textures are opaque in Jak 2 (alpha 128 everywhere, a plain blend): opaque
+      // here too, as build-actor would draw them half see-through and dark
+      "opaque": true
     },
     // The Oracle, the Freedom League's objective in Spargus (round 63, the author's wish: in place of
     // the precursor artifact): Jak 2's oracle statue, one piece of the oracle level's background (the
@@ -131,67 +180,89 @@
       "attach": {"joint": "gun", "holder": "Rhand", "clip": "ashelin-standing-fire"},
       "made_from": "custom_assets/jak3/models/bf-ashelin-clips.glb",
       "made_clips": [
-        // round 55: Jak's own moves (make_ashelin_clips.py "jk-*"), her fingers on her grips
-        {"name": "idle", "from": "jk-idle", "pose_from": [{"clip": "ashelin-standing-fire", "joints": ["RmiddleA", "RmiddleB", "RthumbA", "RthumbB"]}],
+        // round 55: Jak's own moves (make_ashelin_clips.py, named ashelin-* since round 69), her fingers on her grips
+        {"name": "ashelin-idle", "from": "ashelin-idle", "pose_from": [{"clip": "ashelin-standing-fire", "joints": ["RmiddleA", "RmiddleB", "RthumbA", "RthumbB"]}],
          "mirror_limbs": ["LmiddleA", "LthumbA"]},
-        {"name": "run", "from": "jk-run", "pose_from": [{"clip": "ashelin-standing-fire", "joints": ["RmiddleA", "RmiddleB", "RthumbA", "RthumbB"]}],
+        {"name": "ashelin-run", "from": "ashelin-run", "pose_from": [{"clip": "ashelin-standing-fire", "joints": ["RmiddleA", "RmiddleB", "RthumbA", "RthumbB"]}],
          "mirror_limbs": ["LmiddleA", "LthumbA"]},
-        {"name": "walk", "from": "jk-walk", "pose_from": [{"clip": "ashelin-standing-fire", "joints": ["RmiddleA", "RmiddleB", "RthumbA", "RthumbB"]}],
+        {"name": "ashelin-walk", "from": "ashelin-walk", "pose_from": [{"clip": "ashelin-standing-fire", "joints": ["RmiddleA", "RmiddleB", "RthumbA", "RthumbB"]}],
          "mirror_limbs": ["LmiddleA", "LthumbA"]},
-        {"name": "jump", "from": "jk-jump", "pose_from": [{"clip": "ashelin-standing-fire", "joints": ["RmiddleA", "RmiddleB", "RthumbA", "RthumbB"]}],
+        {"name": "ashelin-jump", "from": "ashelin-jump", "pose_from": [{"clip": "ashelin-standing-fire", "joints": ["RmiddleA", "RmiddleB", "RthumbA", "RthumbB"]}],
          "mirror_limbs": ["LmiddleA", "LthumbA"]},
         // her second jump: Jak's flip out of a roll
-        {"name": "flip", "from": "jk-flip", "pose_from": [{"clip": "ashelin-standing-fire", "joints": ["RmiddleA", "RmiddleB", "RthumbA", "RthumbB"]}],
+        {"name": "ashelin-flip", "from": "ashelin-flip", "pose_from": [{"clip": "ashelin-standing-fire", "joints": ["RmiddleA", "RmiddleB", "RthumbA", "RthumbB"]}],
          "mirror_limbs": ["LmiddleA", "LthumbA"]},
         // her side flips: her cartwheel to the left, in place (the game moves her), and its mirror
-        {"name": "flip-left", "concat": ["ashelin-cartwheel-left-start", "ashelin-cartwheel-left-loop",
+        {"name": "ashelin-side-flip-left", "concat": ["ashelin-cartwheel-left-start", "ashelin-cartwheel-left-loop",
                                          "ashelin-cartwheel-left-land"], "flat_root": true},
-        {"name": "flip-right", "like": "flip-left", "mirror": true},
+        {"name": "ashelin-side-flip-right", "like": "ashelin-side-flip-left", "mirror": true},
         // her grenade throw (make_ashelin_clips.py make_throw): her left hand to her pocket, the pin
         // pulled by her right hand, her arm back and up, then over her shoulder
-        {"name": "throw", "from": "jk-throw", "pose_from": [{"clip": "ashelin-standing-fire", "joints": ["RmiddleA", "RmiddleB", "RthumbA", "RthumbB"]}],
+        {"name": "ashelin-grenade-throw", "from": "ashelin-grenade-throw", "pose_from": [{"clip": "ashelin-standing-fire", "joints": ["RmiddleA", "RmiddleB", "RthumbA", "RthumbB"]}],
          "mirror_limbs": ["LmiddleA", "LthumbA"]},
-        {"name": "hit", "from": "ashelin-blue-hit-front0", "flat_root": true},
-        {"name": "death", "from": "ashelin-die-in-place0"},
+        // her hit: Jak's hit from the front, his stagger back (round 73; her own electrocuted hit until
+        // then, which held her floating)
+        {"name": "ashelin-hit", "from": "ashelin-hit", "pose_from": [{"clip": "ashelin-standing-fire", "joints": ["RmiddleA", "RmiddleB", "RthumbA", "RthumbB"]}],
+         "mirror_limbs": ["LmiddleA", "LthumbA"]},
+        {"name": "ashelin-death", "from": "ashelin-die-in-place0"},
         // Jak's crouch (L1): down, crouching, up again (the first reversed)
-        {"name": "kneel", "from": "jk-crouch", "pose_from": [{"clip": "ashelin-standing-fire", "joints": ["RmiddleA", "RmiddleB", "RthumbA", "RthumbB"]}],
+        {"name": "ashelin-kneel", "from": "ashelin-kneel", "pose_from": [{"clip": "ashelin-standing-fire", "joints": ["RmiddleA", "RmiddleB", "RthumbA", "RthumbB"]}],
          "mirror_limbs": ["LmiddleA", "LthumbA"]},
-        {"name": "kneel-idle", "from": "jk-crouch-idle", "pose_from": [{"clip": "ashelin-standing-fire", "joints": ["RmiddleA", "RmiddleB", "RthumbA", "RthumbB"]}],
+        {"name": "ashelin-kneel-idle", "from": "ashelin-kneel-idle", "pose_from": [{"clip": "ashelin-standing-fire", "joints": ["RmiddleA", "RmiddleB", "RthumbA", "RthumbB"]}],
          "mirror_limbs": ["LmiddleA", "LthumbA"]},
-        {"name": "unkneel", "from": "jk-uncrouch", "pose_from": [{"clip": "ashelin-standing-fire", "joints": ["RmiddleA", "RmiddleB", "RthumbA", "RthumbB"]}],
+        {"name": "ashelin-unkneel", "from": "ashelin-unkneel", "pose_from": [{"clip": "ashelin-standing-fire", "joints": ["RmiddleA", "RmiddleB", "RthumbA", "RthumbB"]}],
          "mirror_limbs": ["LmiddleA", "LthumbA"]},
         // Jak's walk aside with his gun, to her left and played backward to her right; his walk with his
         // gun aimed, reversed
-        {"name": "strafe-left", "from": "jk-side", "pose_from": [{"clip": "ashelin-standing-fire", "joints": ["RmiddleA", "RmiddleB", "RthumbA", "RthumbB"]}],
+        {"name": "ashelin-strafe-left", "from": "ashelin-strafe-left", "pose_from": [{"clip": "ashelin-standing-fire", "joints": ["RmiddleA", "RmiddleB", "RthumbA", "RthumbB"]}],
          "mirror_limbs": ["LmiddleA", "LthumbA"]},
-        {"name": "strafe-right", "from": "jk-side-right", "pose_from": [{"clip": "ashelin-standing-fire", "joints": ["RmiddleA", "RmiddleB", "RthumbA", "RthumbB"]}],
+        {"name": "ashelin-strafe-right", "from": "ashelin-strafe-right", "pose_from": [{"clip": "ashelin-standing-fire", "joints": ["RmiddleA", "RmiddleB", "RthumbA", "RthumbB"]}],
          "mirror_limbs": ["LmiddleA", "LthumbA"]},
-        {"name": "walk-back", "from": "jk-walk-back", "pose_from": [{"clip": "ashelin-standing-fire", "joints": ["RmiddleA", "RmiddleB", "RthumbA", "RthumbB"]}],
+        {"name": "ashelin-walk-back", "from": "ashelin-walk-back", "pose_from": [{"clip": "ashelin-standing-fire", "joints": ["RmiddleA", "RmiddleB", "RthumbA", "RthumbB"]}],
          "mirror_limbs": ["LmiddleA", "LthumbA"]},
         // a captured spinning kick (Circle)
-        {"name": "kick", "from": "jk-kick", "pose_from": [{"clip": "ashelin-standing-fire", "joints": ["RmiddleA", "RmiddleB", "RthumbA", "RthumbB"]}],
+        {"name": "ashelin-kick-spin", "from": "ashelin-kick-spin", "pose_from": [{"clip": "ashelin-standing-fire", "joints": ["RmiddleA", "RmiddleB", "RthumbA", "RthumbB"]}],
          "mirror_limbs": ["LmiddleA", "LthumbA"]},
         // her reload: her pistols lowered, a magazine into one then the other, raised again
         // (make_ashelin_clips.py make_reload)
-        {"name": "reload", "from": "jk-reload", "pose_from": [{"clip": "ashelin-standing-fire", "joints": ["RmiddleA", "RmiddleB", "RthumbA", "RthumbB"]}],
+        {"name": "ashelin-reload", "from": "ashelin-reload", "pose_from": [{"clip": "ashelin-standing-fire", "joints": ["RmiddleA", "RmiddleB", "RthumbA", "RthumbB"]}],
          "mirror_limbs": ["LmiddleA", "LthumbA"]},
         // Jak's roll with his gun in hand (L1 on the run), and its end
-        {"name": "roll", "from": "jk-roll", "pose_from": [{"clip": "ashelin-standing-fire", "joints": ["RmiddleA", "RmiddleB", "RthumbA", "RthumbB"]}],
+        {"name": "ashelin-roll", "from": "ashelin-roll", "pose_from": [{"clip": "ashelin-standing-fire", "joints": ["RmiddleA", "RmiddleB", "RthumbA", "RthumbB"]}],
          "mirror_limbs": ["LmiddleA", "LthumbA"]},
         // her firing on her chest, head and arms alone (the game plays it over her legs' clip): her own
-        // shot, its recoil (make_ashelin_clips.py jk-fire: her head raised), by her right arm, the left arm its mirror half a loop later (her pistols in turn)
-        {"name": "fire", "from": "jk-fire", "pose_from": [{"clip": "ashelin-standing-fire", "joints": ["RmiddleA", "RmiddleB", "RthumbA", "RthumbB"]}],
+        // shot, its recoil (make_ashelin_clips.py ashelin-pistols-fire: her head raised), by her right arm, the left arm its mirror half a loop later (her pistols in turn)
+        {"name": "ashelin-pistols-fire", "from": "ashelin-pistols-fire", "pose_from": [{"clip": "ashelin-standing-fire", "joints": ["RmiddleA", "RmiddleB", "RthumbA", "RthumbB"]}],
          "mirror_limbs": [{"joint": "Lshoulder", "shift": 0.5}]},
         // her punch (Square, round 60): Jak's punch, his fist growing (round 56 to 59 her pistol whip)
-        {"name": "punch", "from": "jk-punch", "pose_from": [{"clip": "ashelin-standing-fire", "joints": ["RmiddleA", "RmiddleB", "RthumbA", "RthumbB"]}],
+        {"name": "ashelin-punch", "from": "ashelin-punch", "pose_from": [{"clip": "ashelin-standing-fire", "joints": ["RmiddleA", "RmiddleB", "RthumbA", "RthumbB"]}],
          "mirror_limbs": ["LmiddleA", "LthumbA"]},
         // her jump kick (Circle in the air): Jak's kick out of a jump
-        {"name": "jumpkick", "from": "jk-jumpkick", "pose_from": [{"clip": "ashelin-standing-fire", "joints": ["RmiddleA", "RmiddleB", "RthumbA", "RthumbB"]}],
+        {"name": "ashelin-kick-jump", "from": "ashelin-kick-jump", "pose_from": [{"clip": "ashelin-standing-fire", "joints": ["RmiddleA", "RmiddleB", "RthumbA", "RthumbB"]}],
          "mirror_limbs": ["LmiddleA", "LthumbA"]},
         // her landings (round 58): Jak's out of a jump, and out of his far flip
-        {"name": "land", "from": "jk-land", "pose_from": [{"clip": "ashelin-standing-fire", "joints": ["RmiddleA", "RmiddleB", "RthumbA", "RthumbB"]}],
+        {"name": "ashelin-land", "from": "ashelin-land", "pose_from": [{"clip": "ashelin-standing-fire", "joints": ["RmiddleA", "RmiddleB", "RthumbA", "RthumbB"]}],
          "mirror_limbs": ["LmiddleA", "LthumbA"]},
-        {"name": "flip-land", "from": "jk-flip-land", "pose_from": [{"clip": "ashelin-standing-fire", "joints": ["RmiddleA", "RmiddleB", "RthumbA", "RthumbB"]}],
+        {"name": "ashelin-flip-land", "from": "ashelin-flip-land", "pose_from": [{"clip": "ashelin-standing-fire", "joints": ["RmiddleA", "RmiddleB", "RthumbA", "RthumbB"]}],
+         "mirror_limbs": ["LmiddleA", "LthumbA"]},
+        // her run's stop (round 68): Jak's, his foot planted to brake
+        {"name": "ashelin-run-stop", "from": "ashelin-run-stop", "pose_from": [{"clip": "ashelin-standing-fire", "joints": ["RmiddleA", "RmiddleB", "RthumbA", "RthumbB"]}],
+         "mirror_limbs": ["LmiddleA", "LthumbA"]},
+        // knocked down (round 77, the author's wish: thrown to the ground by a blast or a shotgun
+        // blast, then up again): her own knocked-back clips, thrown onto her back, lying (its landing
+        // cut where she starts to roll over, its last key held), then up with a back roll
+        {"name": "ashelin-knocked", "from": "ashelin-knocked-back0", "pose_from": [{"clip": "ashelin-standing-fire", "joints": ["RmiddleA", "RmiddleB", "RthumbA", "RthumbB"]}],
+         "mirror_limbs": ["LmiddleA", "LthumbA"]},
+        {"name": "ashelin-down-land", "from": "ashelin-knocked-back-land0", "keys": [0, 9], "temp": true},
+        {"name": "ashelin-down-lie", "from": "ashelin-knocked-back-land0", "hold": [8, 20], "temp": true},
+        {"name": "ashelin-down", "concat": ["ashelin-down-land", "ashelin-down-lie"], "pose_from": [{"clip": "ashelin-standing-fire", "joints": ["RmiddleA", "RmiddleB", "RthumbA", "RthumbB"]}],
+         "mirror_limbs": ["LmiddleA", "LthumbA"]},
+        {"name": "ashelin-get-up", "from": "ashelin-knocked-back-land0", "keys": [8, 35], "pose_from": [{"clip": "ashelin-standing-fire", "joints": ["RmiddleA", "RmiddleB", "RthumbA", "RthumbB"]}],
+         "mirror_limbs": ["LmiddleA", "LthumbA"]},
+        // her dive (round 79, Square in the air): Jak's flop, its wind-up and fall, then its landing
+        {"name": "ashelin-dive", "from": "ashelin-dive", "pose_from": [{"clip": "ashelin-standing-fire", "joints": ["RmiddleA", "RmiddleB", "RthumbA", "RthumbB"]}],
+         "mirror_limbs": ["LmiddleA", "LthumbA"]},
+        {"name": "ashelin-dive-land", "from": "ashelin-dive-land", "pose_from": [{"clip": "ashelin-standing-fire", "joints": ["RmiddleA", "RmiddleB", "RthumbA", "RthumbB"]}],
          "mirror_limbs": ["LmiddleA", "LthumbA"]}
       ]
     },
@@ -216,5 +287,51 @@
       "mesh": "jak2/forestb/transport-lod0.glb",
       "recolor": {"hues": [-15, 15], "rotate": 210, "min_saturation": 0.3}
     }
+  },
+  // The mod's sounds of other banks, under the mod's own names, appended to Jak 3's COMMON bank by
+  // game.gp, so they play wherever the battle is
+  "sounds": {
+    "custom_assets/jak3/sounds/sfx/BFSOUNDS": [
+      // Jak 1's green and red eco sounds (round 68, the author's wish: their look, effect and sound
+      // from Jak 1; battlefront-h.gc `bf-eco-sound`), and blue eco's (round 73: taken, its hum, and
+      // Jak's crackle while he holds it, the spider's sprint), and the yellow eco shot's launch and
+      // burst (round 75, the author's wish: the Baron's green shot sounds as Jak 1's yellow eco
+      // projectile, projectiles.gc); without the Jak 1 disc, skipped: Jak 3's play
+      {"from": "jak1/SBK/COMMON.SBK",
+       "names": {"bf-get-green": "get-green-eco", "bf-get-red": "get-red-eco",
+                 "bf-green-idle": "green-eco-idle", "bf-red-idle": "red-eco-idle",
+                 "bf-get-blue": "get-blue-eco", "bf-blue-idle": "blue-eco-idle",
+                 "bf-blue-jak": "blue-eco-jak"}},
+      // the yellow eco shot lives in the level banks of the levels with yellow eco vents, not in
+      // COMMON (Boggy Swamp's here)
+      {"from": "jak1/SBK/SWAMP.SBK",
+       "names": {"bf-j1-ylw-fire": "yellow-fire", "bf-j1-ylw-hit": "yellow-explode"}},
+      // Jak 3's gun sounds (round 71): each lives in its gun's "mode" bank alone, loaded only while
+      // Jak holds that gun (Lisp wiki jak3 4.46), so a class firing it sounded only when Jak's gun
+      // was that one. Sig's red gun 1 shot and dark gun 1 charge and blast, the Baron's green shot
+      // (the yellow gun 1's), the round grenades (the red gun 3's firing), the rockets (the dark gun
+      // 3's), the shields' hits (Light Jak's)
+      {"from": "jak3/SBK/MODEGUR1.SBK", "names": {"bf-red-fire": "red-shot-fire"}},
+      // Sig's L2 hold (round 78, the author's wish): the red gun 2's charge, as his range grows
+      {"from": "jak3/SBK/MODEGUR2.SBK", "names": {"bf-red2-charge": "red2-charge"}},
+      {"from": "jak3/SBK/MODEGUR3.SBK", "names": {"bf-red3-fire": "red3-fire"}},
+      {"from": "jak3/SBK/MODEGUD1.SBK", "names": {"bf-pmkr-charge": "pmkr-charge", "bf-pmkr-fire": "pmkr-fire"}},
+      // the rockets' launch (round 72, the author's wish): the dark gun 3's, whose missile they wear
+      {"from": "jak3/SBK/MODEGUD3.SBK", "names": {"bf-purple-shot": "purple-3-shot"}},
+      {"from": "jak3/SBK/MODEGUY1.SBK", "names": {"bf-yellow-fire": "yellow-shot-fir"}},
+      {"from": "jak3/SBK/MODELIT.SBK", "names": {"bf-shield-hit": "shield-hit"}},
+      // Krew's clones appearing (round 71, the author's wish: Jak 2's sound): Jak 2's Krew boss's
+      // clone spawning (castle-baron.gc krew-boss-clone spawning, the castle boss's bank)
+      // and its travel once born (round 73: Jak 2's clone plays it as its spawning ends)
+      {"from": "jak2/SBK/CASBOSS1.SBK", "names": {"bf-krew-spawn": "krew-spawn", "bf-krew-travel": "krew-travel"}},
+      // the city units' own sounds (round 74): the Freedom League turrets' engines and jets and the
+      // Krimzon Guard walk, stored in city banks that Spargus does not load (the OG_SOUND_LOG census
+      // of a Spargus battle found them MISSING), copied under their stock names
+      {"from": "jak3/SBK/CITYKGF.SBK", "names": {"f-turret-engine": "f-turret-engine", "fly-turret-jets": "fly-turret-jets"}},
+      {"from": "jak3/SBK/CITYFFH.SBK", "names": {"crimson-g-walk": "crimson-g-walk"}},
+      // Jak 2's troop transport's engine loop and door (round 74: bf-transport.gc plays them, and no
+      // Jak 3 bank holds them; the sound log found them MISSING in every war zone)
+      {"from": "jak2/SBK/CTYWIDE3.SBK", "names": {"transport": "transport", "tran-door-open": "tran-door-open"}}
+    ]
   }
 }

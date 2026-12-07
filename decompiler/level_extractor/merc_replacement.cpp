@@ -14,7 +14,12 @@ void extract(tfrag3::MercModel& mdl,
              bool& has_custom_weights) {
   ASSERT(out.new_vertices.empty());
 
-  std::map<int, tfrag3::MercDraw> draw_by_material;
+  // one draw per primitive, keyed (material, primitive): two primitives of one material (a mirrored
+  // copy of a prop, a blade drawn with a material of the mesh) each keep their own index range; keyed
+  // by material alone the second one's range replaced the first's, which was never drawn (the
+  // Battlefront mod's Ashelin showed one pistol of two)
+  std::map<std::pair<int, int>, tfrag3::MercDraw> draw_by_material;
+  int draw_prim = 0;
   int mesh_count = 0;
   int prim_count = 0;
   int joints = 3;
@@ -70,7 +75,7 @@ void extract(tfrag3::MercModel& mdl,
         }
 
         // TODO: just putting it all in one material
-        auto& draw = draw_by_material[prim.material];
+        auto& draw = draw_by_material[{prim.material, draw_prim++}];
         draw.mode = gltf_util::make_default_draw_mode();  // todo rm
         draw.tree_tex_id = 0;                             // todo rm
         draw.num_triangles += prim_indices.size() / 3;
@@ -92,7 +97,8 @@ void extract(tfrag3::MercModel& mdl,
   out.new_model.max_bones = joints != 3 ? joints : 100;
   out.new_model.max_draws = 0;
 
-  for (const auto& [mat_idx, d_] : draw_by_material) {
+  for (const auto& [key, d_] : draw_by_material) {
+    int mat_idx = key.first;
     const auto& mat = model.materials[mat_idx];
     if (mat_idx < 0 || !gltf_util::material_has_envmap(model.materials[mat_idx]) ||
         !gltf_util::envmap_is_valid(model.materials[mat_idx])) {
@@ -157,7 +163,12 @@ void extract(const std::string& name,
              bool& has_custom_weights) {
   ASSERT(out.new_vertices.empty());
 
-  std::map<int, tfrag3::MercDraw> draw_by_material;
+  // one draw per primitive, keyed (material, primitive): two primitives of one material (a mirrored
+  // copy of a prop, a blade drawn with a material of the mesh) each keep their own index range; keyed
+  // by material alone the second one's range replaced the first's, which was never drawn (the
+  // Battlefront mod's Ashelin showed one pistol of two)
+  std::map<std::pair<int, int>, tfrag3::MercDraw> draw_by_material;
+  int draw_prim = 0;
   int mesh_count = 0;
   int prim_count = 0;
   int joints = 3;
@@ -207,7 +218,7 @@ void extract(const std::string& name,
         }
 
         // TODO: just putting it all in one material
-        auto& draw = draw_by_material[prim.material];
+        auto& draw = draw_by_material[{prim.material, draw_prim++}];
         draw.mode = gltf_util::make_default_draw_mode();  // todo rm
         draw.tree_tex_id = 0;                             // todo rm
         draw.num_triangles += prim_indices.size() / 3;
@@ -229,7 +240,8 @@ void extract(const std::string& name,
   out.new_model.max_bones = joints != 3 ? joints : 100;
   out.new_model.max_draws = 0;
 
-  for (const auto& [mat_idx, d_] : draw_by_material) {
+  for (const auto& [key, d_] : draw_by_material) {
+    int mat_idx = key.first;
     const auto& mat = model.materials[mat_idx];
     if (mat_idx < 0 || !gltf_util::material_has_envmap(model.materials[mat_idx]) ||
         !gltf_util::envmap_is_valid(model.materials[mat_idx])) {

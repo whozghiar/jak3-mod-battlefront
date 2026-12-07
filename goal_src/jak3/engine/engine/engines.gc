@@ -59,7 +59,10 @@
 )
 (define *pad-engine* (new 'global 'engine 'pad 4 connection))
 
-(define *lightning-engine* (new 'global 'engine 'lightning-control 64 connection))
+;; MOD battlefront -- 512 lightning controls (64 stock): every crimson guard keeps one for its tazer
+;; (guard.gc), so a battle's guards filled the engine and the lightning made after them never showed
+;; (Krew's clones', a guard's tazer). An idle one draws nothing.
+(define *lightning-engine* (new 'global 'engine 'lightning-control 512 connection))
 
 (define *hud-engine* (new 'global 'engine 'hud 16 connection))
 

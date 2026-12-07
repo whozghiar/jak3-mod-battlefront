@@ -152,6 +152,7 @@ A level:
 | `memory` | A fixed level-memory-mode; else the source's, changed only where a set of levels loaded together doesn't fit the target's level heap |
 | `sky`, `ocean`, `ocean_source` | Its sky (and weather), its ocean map (`true`: `ocean_map`), where its own map comes from |
 | `collision_bounds` | `[xmin, ymin, zmin, xmax, ymax, zmax]` meters: the imported collision kept |
+| `hide_prototypes` | Background prototypes (TIE) of the sources left out, e.g. `["wascity-cactus-flowers-01.mb"]`, besides those the story state hides |
 | `ported_actors` | `false`: none of the `ported_*` actors (the default is `true`) |
 | `particles` (on a level) | [steps/particles.py](steps/particles.py): `"page"`, `"parts"`, `"groups"` can be `"auto"` (a free texture page and ids, chosen by the step), `skip_groups` (source groups whose spawners aren't placed), `levels`, `target_textures` and `source_textures` (textures added at the end of its texture page, for the mod's code to find by name) |
 | `continues` | Its continues, as source names; without it, all its source levels' but the title, intro, demo and cutscene ones |

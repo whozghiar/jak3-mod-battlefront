@@ -16,6 +16,8 @@ extractor, which rips the levels the models come from.
 The manifest (comments allowed):
 
   {
+    "optional_games": ["jak1"],                // discs used when installed (the extractor passes
+                                               // them on if found; optional)
     "games": ["jak2", "jak3"],                 // the discs it needs (the extractor checks that
                                                // the player has them)
     "rips": {"jak2/forresca": "FRA.DGO"},      // each rip folder used below, and its DGO
@@ -28,6 +30,8 @@ The manifest (comments allowed):
                                                // (same joint names and bind poses; optional)
         "padding": 2,                          // copies of the first clip before the others
         "clips": ["idle", "walk"],             // the clips in this order (optional: the rip's)
+        "clips_only": true,                    // those clips alone, the rip's others left out
+                                               // (optional: the list must hold them all)
         "clip_prefix": "",                     // the rip's clip names start with it
         "textures_from": "jak3/ctypesa/crimson-guard-lod0.glb", // images of the same name taken
         "texture_prefix": "cguardgame-",       // from this rip (those starting with the prefix)
@@ -51,6 +55,16 @@ The manifest (comments allowed):
                                                // keeps its rest pose (optional)
         "rip_clips": 1,                        // how many of the rip's clips come first (optional:
                                                // all of them)
+        "steady": {"joint": "main", "height": 2.0, "keep": 0.25, "clips": ["krew-lowres-idle"]},
+                                               // a joint's height (its y translation) in these
+                                               // clips pulled toward height, keep of its swing
+                                               // left: a hover's bob made gentle (optional)
+        "hide_joints": {"fan": -20.0},         // these joints' y translation set to this in every
+                                               // clip: a part the rip hides in most clips (optional)
+        "opaque": true,                        // every material drawn opaque: a rip's blended
+                                               // material whose texels are all PS2-opaque (alpha
+                                               // 128) draws half see-through after build-actor
+                                               // halves its alpha (optional)
         "texture_files": {"programmer_eye_left": "jak2/ldjakbrn-pris/baron-eye.png"},
                                                // an image of the mesh replaced by a texture of the
                                                // disc (<game>/<tpage>/<texture>.png, which the
@@ -80,8 +94,11 @@ The manifest (comments allowed):
         "made_clips": [{"name": "roll-left", "like": "roll-right", "mirror": true}, ...]
                                                // clips made from the rip's own, after the others,
                                                // at 30 keys a second (optional): each from "from"
-                                               // (a rip clip), "concat" (rip or made clips in turn)
-                                               // or "like" (a made clip); then "keys" [a, b] (keys a
+                                               // (a rip clip), "concat" (rip or made clips in turn),
+                                               // "like" (a made clip) or "tween" ([[clip, key],
+                                               // [clip, key]]: "count" keys, 6 by default, eased
+                                               // from the first pose to the second, both left out:
+                                               // a join between two clips of a concat); then "keys" [a, b] (keys a
                                                // to b - 1), "hold" [key, count] (that pose, count
                                                // keys), "flat_root" (`main` keeps its rest place
                                                // across), "mirror" (the whole clip mirrored across
@@ -106,7 +123,13 @@ The manifest (comments allowed):
                                                // ripped merc model's; white looked overexposed)
       }
     },
-    "files": {"custom_assets/jak3/music/X.MUS": "jak2/MUS/DANGER4.MUS"}  // copies from a disc
+    "files": {"custom_assets/jak3/music/X.MUS": "jak2/MUS/DANGER4.MUS"},  // copies from a disc
+    "sounds": {                                // sounds of discs' banks, for append-sbk
+      "custom_assets/jak3/sounds/sfx/MYSFX": [ // the folder written: metadata.txt + WAVs
+        {"from": "jak1/SBK/COMMON.SBK",        // a bank, on that game's disc
+         "names": {"my-get-green": "get-green-eco"}}  // each sound kept, under a new name
+      ]                                        // (a source without its disc or extract_sbk:
+    }                                          // skipped; none left: no folder written)
   }
 
 An image a recolor rule changes is renamed <image>-<model>: two variants of one rip baked into
@@ -128,6 +151,7 @@ import re
 import struct
 import subprocess
 import sys
+import tempfile
 import zlib
 from pathlib import Path
 
@@ -498,14 +522,15 @@ def add_blade(out: Writer, mesh_node: int, blade: dict):
 
 
 def copy_animations(out: Writer, src: Glb, node_map: dict[int, int], padding: int,
-                    names: list[str] | None = None, prefix: str = ""):
+                    names: list[str] | None = None, prefix: str = "", only: bool = False):
     """Copy every clip of `src`, after `padding` copies of its first clip; with `names`, in that
-    order (prefix + name), failing when one is missing."""
+    order (prefix + name), failing when one is missing, or when one of `src` is left out unless
+    `only` (then those alone)."""
     anims = src.json.get("animations", [])
     if names:
         by_name = {a.get("name"): a for a in anims}
         missing = [n for n in names if prefix + n not in by_name]
-        if missing or len(names) != len(anims):
+        if missing or (len(names) != len(anims) and not only):
             sys.exit(f"{src.path}: clips {missing} missing, or clips left out of the list")
         anims = [by_name[prefix + n] for n in names]
     order = [anims[0]] * padding + anims
@@ -830,8 +855,20 @@ def make_clip(src: Glb, rig: Rig, recipe: dict, made: dict, more: "Glb | None" =
         clip = concat(rig, [made[n].copy(rig) if n in made else rip_clip(src, rig, n, more) for n in recipe["concat"]])
     elif "like" in recipe:
         clip = made[recipe["like"]].copy(rig)
+    elif "tween" in recipe:
+        (na, ka), (nb, kb) = recipe["tween"]
+        ca, cb = (made[n] if n in made else rip_clip(src, rig, n, more) for n in (na, nb))
+        ka, kb = min(ka, ca.n - 1), min(kb, cb.n - 1)
+        clip = Clip(recipe.get("count", 6), rig)
+        for k in range(clip.n):
+            u = (k + 1) / (clip.n + 1)
+            u = u * u * (3 - 2 * u)
+            for j in rig.names:
+                clip.t[j][k] = ca.t[j][ka] + (cb.t[j][kb] - ca.t[j][ka]) * u
+                clip.r[j][k] = slerp(ca.r[j][ka], cb.r[j][kb], u)
+                clip.s[j][k] = ca.s[j][ka] + (cb.s[j][kb] - ca.s[j][ka]) * u
     else:
-        sys.exit(f"made_clips {recipe.get('name')}: no from, concat or like")
+        sys.exit(f"made_clips {recipe.get('name')}: no from, concat, like or tween")
     if "keys" in recipe:
         a, b = recipe["keys"]
         clip = clip.copy(rig, range(a, min(b, clip.n)))
@@ -1194,16 +1231,81 @@ def build_model(ctx: Context, name: str, entry: dict) -> "Writer":
     for prop in entry.get("mirror_props", []):
         add_mirror_prop(out, anim_src, mesh_node, prop)
     copy_animations(out, anim_src, node_map, entry.get("padding", 0), entry.get("clips"),
-                    entry.get("clip_prefix", ""))
+                    entry.get("clip_prefix", ""), entry.get("clips_only", False))
     if "rip_clips" in entry:
         del out.json["animations"][entry["rip_clips"]:]
+    if "steady" in entry:
+        steady_clips(out, entry["steady"])
+    if "hide_joints" in entry:
+        hide_joints(out, entry["hide_joints"])
     if "clip_file" in entry:
         add_clip_file(out, Glb(ctx.root / entry["clip_file"]), anim_src, node_map)
     if "made_clips" in entry:
         more = Glb(ctx.root / entry["made_from"]) if "made_from" in entry else None
         add_made_clips(out, anim_src, node_map, entry, more)
+    if entry.get("opaque"):
+        for material in out.json["materials"]:
+            material["alphaMode"] = "MASK"
     out.json["meshes"][0]["name"] = f"{name}-lod0"
     return out
+
+
+def hide_joints(out: Writer, hide: dict):
+    """entry["hide_joints"]: each joint named moved to the y translation given in every clip that keys
+    its translation (each key once): a part the rip hides under the ground in most clips and shows in a
+    few (Krew's chair's fan, 20 m down but in his firing clip)."""
+    nodes = {n.get("name"): i for i, n in enumerate(out.json["nodes"])}
+    done = set()
+    for name, y in hide.items():
+        joint = nodes[name]
+        for anim in out.json["animations"]:
+            for ch in anim["channels"]:
+                if ch["target"]["node"] != joint or ch["target"]["path"] != "translation":
+                    continue
+                index = anim["samplers"][ch["sampler"]]["output"]
+                if index in done:
+                    continue
+                done.add(index)
+                acc = out.json["accessors"][index]
+                view = out.json["bufferViews"][acc["bufferView"]]
+                keys = np.frombuffer(out.bin, dtype=np.float32, count=acc["count"] * 3,
+                                     offset=view["byteOffset"]).reshape(acc["count"], 3)
+                keys[:, 1] = y
+                if "min" in acc:
+                    acc["min"] = [float(x) for x in keys.min(axis=0)]
+                    acc["max"] = [float(x) for x in keys.max(axis=0)]
+
+
+def steady_clips(out: Writer, steady: dict):
+    """entry["steady"]: in the clips it names, its joint's y translation pulled toward its height,
+    keep of the swing left (y' = height + keep * (y - height)); each key once, a key shared by
+    two clips too."""
+    nodes = {n.get("name"): i for i, n in enumerate(out.json["nodes"])}
+    joint = nodes[steady["joint"]]
+    done = set()
+    found = set()
+    for anim in out.json["animations"]:
+        if anim["name"] not in steady["clips"]:
+            continue
+        found.add(anim["name"])
+        for ch in anim["channels"]:
+            if ch["target"]["node"] != joint or ch["target"]["path"] != "translation":
+                continue
+            index = anim["samplers"][ch["sampler"]]["output"]
+            if index in done:
+                continue
+            done.add(index)
+            acc = out.json["accessors"][index]
+            view = out.json["bufferViews"][acc["bufferView"]]
+            keys = np.frombuffer(out.bin, dtype=np.float32, count=acc["count"] * 3,
+                                 offset=view["byteOffset"]).reshape(acc["count"], 3)
+            keys[:, 1] = steady["height"] + steady["keep"] * (keys[:, 1] - steady["height"])
+            if "min" in acc:
+                acc["min"] = [float(x) for x in keys.min(axis=0)]
+                acc["max"] = [float(x) for x in keys.max(axis=0)]
+    missing = [c for c in steady["clips"] if c not in found]
+    if missing:
+        sys.exit(f"steady: clips {missing} missing")
 
 
 def write_if_changed(path: Path, data: bytes) -> bool:
@@ -1223,6 +1325,60 @@ def model_paths(game: str, name: str, entry: dict) -> list:
     return paths
 
 
+def bank_name(name: str) -> str:
+    """NAME as a Jak 2 or Jak 3 bank stores it and its overlord looks a played sound up: in capitals,
+    - as _ (game/overlord/jak3/soundcommon.cpp strcpy_toupper; a sound stored as written is never
+    found)."""
+    return name.upper().replace("-", "_")
+
+
+def make_sounds(ctx: Context, game: str, dest: str, entry: "dict | list"):
+    """manifest["sounds"][DEST]: ENTRY, one source or a list of them, each the sounds it names taken
+    out of a bank of a disc by the standalone extract_sbk (next to the extractor at an install, else
+    out/build/Release/bin), each under its new name, into the folder DEST: their WAVs and one
+    metadata.txt that goalc's append-sbk reads. A source's old names are matched as written or as
+    its bank stores them (bank_name); the new ones are written as GAME's overlord looks them up:
+    Jak 2's and Jak 3's in capitals with - as _. A source whose disc or extract_sbk is missing is
+    skipped, with a line said; with none left, nothing is written."""
+    exe = "extract_sbk" + (".exe" if os.name == "nt" else "")
+    tool = (Path(ctx.extractor).parent if ctx.extractor else ctx.root / "out" / "build" / "Release" / "bin") / exe
+    out_blocks = []
+    header = None
+    changed = False
+    for src in entry if isinstance(entry, list) else [entry]:
+        src_game, rel = src["from"].split("/", 1)
+        bank = ctx.iso(src_game) / rel
+        if not bank.exists() or not tool.exists():
+            print(f"  {dest}: {src['from']} skipped (no {bank if not bank.exists() else tool})")
+            continue
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run([str(tool), str(bank), tmp], check=True, capture_output=True)
+            folder = next(p for p in Path(tmp).iterdir() if p.is_dir())
+            text = (folder / "metadata.txt").read_text()
+            header = header or text.split("\n")[0]
+            blocks = {}
+            for block in re.split(r"\n(?=\[\d+\])", text):
+                m = re.match(r'\[\d+\] "([^"]+)"', block.strip())
+                if m:
+                    blocks[m.group(1)] = block.strip()
+            for new, old in src["names"].items():
+                key = old if old in blocks else bank_name(old)
+                if key not in blocks:
+                    sys.exit(f"{dest}: no sound {old} in {bank}")
+                stored = new if game == "jak1" else bank_name(new)
+                block = blocks[key].replace(f'"{key}"', f'"{stored}"', 1)
+                for wav in re.findall(r"-> (\S+\.wav)", block):
+                    renamed = wav.replace(key, stored, 1)
+                    changed |= write_if_changed(ctx.root / dest / renamed, (folder / wav).read_bytes())
+                    block = block.replace(f"-> {wav}", f"-> {renamed}")
+                out_blocks.append(f"[{len(out_blocks):03d}]" + block[block.index("]") + 1:])
+    if not out_blocks:
+        return
+    meta = header + "\n\n" + "\n\n".join(out_blocks) + "\n"
+    changed |= write_if_changed(ctx.root / dest / "metadata.txt", meta.encode())
+    print(f"  {dest}: {len(out_blocks)} sounds" + ("" if changed else " (unchanged)"))
+
+
 def run_game(ctx: Context, game: str, check: bool) -> int:
     manifest = read_jsonc(ctx.root / "custom_assets" / game / "models" / "models.jsonc")
     if check:
@@ -1240,6 +1396,8 @@ def run_game(ctx: Context, game: str, check: bool) -> int:
             changed |= write_if_changed(ctx.root / path, data)
         print(f"  {name}: {len(model.json['meshes'][0]['primitives'])} primitives, "
               f"{len(model.json.get('animations', []))} clips" + ("" if changed else " (unchanged)"))
+    for dest, entry in manifest.get("sounds", {}).items():
+        make_sounds(ctx, game, dest, entry)
     for dest, ref in manifest.get("files", {}).items():
         src_game, rel = ref.split("/", 1)
         src = ctx.iso(src_game) / rel

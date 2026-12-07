@@ -77,15 +77,28 @@
       // the city with a margin (Spargus's continue points lie between x 1430 and 2515 m, z -480
       // and 135 m): the desert backdrop around it would blow the collide hash grid up
       "collision_bounds": [1300, -60, -650, 2650, 320, 160],
+      // its background's flowering cacti (round 72, the author's wish: no cactus on the map; the
+      // cactus props go with "mesh" "props" below)
+      "hide_prototypes": ["wascity-cactus-flowers-01.mb"],
       // the camps (the bases) and a continue point in each district (the control points' respawns
       // load the one level whichever they name)
       "continues": ["ff-camp", "stairs-camp", "wascitya-start", "wascityb-start"],
+      // no particles: a texture page of its own for Spargus's minimap texture alone (waswide's
+      // map-wascity), which the game's minimap finds by name (round 73, the author's wish: the
+      // minimap in Spargus; battlefront-havenj2-info.gc bfh-map-pages-on, bf-spargus-obs.gc)
+      "particles": {
+        "files": [],
+        "textures_from": ["waswide"],
+        "page": "auto", "parts": "auto", "groups": "auto",
+        "source_textures": [["waswide-minimap", ["map-wascity"]]]
+      },
       "mesh": {
         // Spargus's props as background. The doors to the places the war zone leaves out, in their
         // closed pose with a collision box, so they never open: the garage's (wascity-airlock-small),
         // the arena's (wascity-stad-door), the palace elevator's (wascity-elevator-door). The
         // market's goods left out since round 63 (the author's wish): its crates, fruit stands,
-        // baskets and sacks (wascity-market-crate, -basket-a/b, -sack-a/b, wascity-fruit-stand)
+        // baskets and sacks (wascity-market-crate, -basket-a/b, -sack-a/b, wascity-fruit-stand); its
+        // 17 cacti since round 72 (the author's wish, wascity-cactus)
         "props": {
           "wascity-airlock-small": ["box", 16],
           "wascity-stad-door": ["box", 16],
@@ -99,13 +112,16 @@
           "wascity-flag-d": [null, null],
           "wascity-windmill": [null, null],
           "wascity-wind-fan": [null, null],
-          "wascity-cactus": [null, null],
           "urn-a": [null, null],
           "urn-c": [null, null],
           "ladder": [null, null]
         },
         "post_width": 0.6,
-        "palette": {"ambient": 110.0, "sun": 100.0}
+        "palette": {"ambient": 110.0, "sun": 100.0},
+        // round 70 (the author's wish: more open ground round the Oracle): no prop within 15 m of it
+        // (battlefront-h.gc *bf-point-defs-spargus*, at the white eco fountain): its two water pumps
+        // and their troughs (9 and 12 m away) and an urn (5 m)
+        "clear": [{"at": [2347.4, 5.6, -93.8], "radius": 15.0}]
       },
       // the traffic navigation of the two districts, merged into one city-level-info
       "nav": {
@@ -137,13 +153,14 @@
       // made from the player's Jak 2 disc by scripts/modding/mod_models.py (custom_assets/jak3/models/
       // models.jsonc "bf-oracle"), which the extractor runs before this port
       // and Krew and his clone (round 64), built by game.gp: Abriville's level has them too
-      "custom_models": ["bf-oracle", {"name": "bf-krew", "build": false}, {"name": "bf-krew-clone", "build": false}],
+      "custom_models": ["bf-oracle", {"name": "bf-krew", "build": false}, {"name": "bf-krew-clone", "build": false}, {"name": "bf-sig", "build": false}],
       "level_info": {
         // Jak 3's ctywide's own callbacks (ctywide-init.o, in the city code above): the traffic
         // engine, the squads, the faction and borrow managers and the attack controller, as the
         // battle's code expects them
-        "callbacks": [[33, "ctywide-login"], [34, "ctywide-logout"],
-                      [35, "ctywide-activate"], [36, "ctywide-deactivate"],
+        // (34 and 35 wrapped in bf-spargus-obs.gc to bring Spargus's minimap texture in, round 73)
+        "callbacks": [[33, "ctywide-login"], [34, "bf-spargus-logout"],
+                      [35, "bf-spargus-activate"], [36, "ctywide-deactivate"],
                       // the security wall's shimmer (ctywide's own, ctywide-texture.gc), round 57
                       [6, "*security-texture-anim-array*"]],
         "draw_priority": "9.0",

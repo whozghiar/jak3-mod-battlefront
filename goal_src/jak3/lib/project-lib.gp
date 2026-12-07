@@ -153,6 +153,20 @@
 (defmacro copy-sbk-files (&rest files)
   `(begin ,@(apply (lambda (x) `(set! *all-sbk* (cons (copy-iso-file ,x "SBK/" ".SBK") *all-sbk*))) files)))
 
+;; MOD battlefront (round 68): append sounds to a native sound bank, as jak2's project-lib.gp does.
+;; - name: the .SBK name (without extension), read from $ISO/SBK/<name>.SBK
+;; - src-dir: folder under custom_assets/jak3/sounds/sfx/ holding a metadata.txt + wavs
+;;   (as the standalone extract_sbk writes them) to append into the bank.
+(defmacro append-sbk (name src-dir &key (force-run #f) &key (only-names ()))
+  (let* ((base-path (string-append "$ISO/SBK/" name ".SBK"))
+         (src-path (string-append "custom_assets/jak3/sounds/sfx/" src-dir "/"))
+         (out-name (string-append "$OUT/iso/" name ".SBK")))
+    `(begin
+       (set! *all-sbk* (cons ,out-name *all-sbk*))
+       (defstep :in '(,base-path ,src-path ,(symbol->string force-run) ,only-names)
+                :tool 'append-sbk
+                :out '(,out-name)))))
+
 (defmacro copy-mus-files (&rest files)
   `(begin ,@(apply (lambda (x) `(set! *all-mus* (cons (copy-iso-file ,x "MUS/" ".MUS") *all-mus*))) files)))
 
