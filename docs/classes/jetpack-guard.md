@@ -19,8 +19,15 @@ its controls and the animations it plays. Every class also moves with the left s
 | Weapon | Damage and use |
 |---|---|
 | Twin shots | 8 each, two shots 0.12 s apart |
-| Rocket | 25, 10 a life; a fallen jetpack guard sometimes drops 5 more |
+| Rocket | 25, 10 a life; a fallen jetpack guard sometimes drops 5 more. It launches with the dark gun 3's sound, whose missile it is, and its explosion is heard as far as 100 m |
 | Boost | 24 m/s for 10 s of a full gauge, refilled by dark eco |
+
+Every pickup the units he kills leave flies to him 0.4 s after it appears, wherever he is, in the air too (see
+[Pickups](../../README.md#pickups)).
+
+<p align="center">
+  <img src="../img/mod/jetpack-loot.gif" width="400" alt="A blue jetpack guard: three dark eco pills 20 m away fly to him">
+</p>
 
 ## Controls
 

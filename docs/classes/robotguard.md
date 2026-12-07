@@ -5,6 +5,7 @@ controls and the animations it plays. Every class also moves with the left stick
 
 <p align="center">
   <img src="../img/mod/robotguard.gif" width="400" alt="Robotguard: shots, shield, ball and grenade">
+  <img src="../img/mod/robotguard-punch.gif" width="400" alt="A robotguard punching three times while walking, its legs walking on">
 </p>
 
 | | |
@@ -29,7 +30,7 @@ controls and the animations it plays. Every class also moves with the left stick
 |---|---|
 | R1 | Twin shots |
 | L1 | Grenade |
-| Square | Punch |
+| Square | Punch, standing or walking; nothing as a ball |
 | Circle | Red shield |
 | R2 | Roll as a ball |
 
@@ -40,7 +41,7 @@ controls and the animations it plays. Every class also moves with the left stick
 | Idle, walk, run | The robotguard's `idle0`, `walk`, `run` |
 | Shots | `idle-shoot0-loop` |
 | Ball | Its ball clip |
-| Punch | `punch-close-go` |
+| Punch | `punch-close-rotate` (wind-up), `punch-close-go` (the blow), `punch-close-end` (back): standing on the whole body, walking or running on the upper body, the legs going on. Rolling up stops it at once |
 | Shield | Held still inside the red sphere |
 | Fall from the sky, landing | Its ball, then its ball-to-idle clip |
 | Death | An explosion |

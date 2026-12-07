@@ -5,11 +5,13 @@ its controls and the animations it plays. Every class also moves with the left s
 
 <p align="center">
   <img src="../img/mod/spider.gif" width="400" alt="Spider robot: leap, sprint and headbutt">
+  <img src="../img/mod/spider-jump.gif" width="400" alt="A spider robot crouching, leaping and landing, with no headbutt">
+  <img src="../img/mod/spider-blue-eye.jpg" width="400" alt="A Freedom League spider robot from behind, its eye lit blue">
 </p>
 
 | | |
 |---|---|
-| Sides | Both: blue for the Freedom League, red for the Krimzon Guard |
+| Sides | Both: blue for the Freedom League, its eye lit blue; red for the Krimzon Guard |
 | Health | 15 |
 | Armor | 0 |
 
@@ -36,7 +38,8 @@ its controls and the animations it plays. Every class also moves with the left s
 | Animation | What plays |
 |---|---|
 | Idle, walk, run | The spider's `idle`, `walk`, `run` |
-| Leap, headbutt | `attack-jump` |
+| Leap | `jump-wind-up` played once, held crouched until it lands |
+| Headbutt | `attack-jump` |
 | Blast | A dome of dark light growing from it, the camera pulled back |
 | Fall from the sky, landing | `attack-jump`, then its landing |
 | Death | A small explosion |
