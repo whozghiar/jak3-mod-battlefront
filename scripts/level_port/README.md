@@ -29,7 +29,8 @@ It needs:
 - both games' disc files in `iso_data/<game>`. The first step, `extract` ([steps/extract.py](steps/extract.py)),
   checks the extractions the port reads and runs the decompiler for what is missing: the source
   game's backgrounds, entity dumps and model rips (`rip_levels`; the whole game the first time,
-  then only the DGOs of the levels whose files are missing or older than the newest PNG in
+  then only the DGOs of the levels whose files are missing, the rips of the props `mesh` bakes in
+  included (a launcher install has the target game's levels without them), or older than the newest PNG in
   `custom_assets/<source game>/texture_replacements` or `custom_assets/<target game>/texture_replacements`),
   the target game's backgrounds. The source game's extraction applies its own replacement folder,
   then the target game's (the decompiler config's `extra_texture_replacement_dirs`): a texture

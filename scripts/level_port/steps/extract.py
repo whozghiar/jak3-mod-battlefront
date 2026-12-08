@@ -36,6 +36,7 @@ import subprocess
 import sys
 
 from ..common.files import read_jsonc
+from . import mesh
 
 EXE = ".exe" if os.name == "nt" else ""
 DECOMPILER = f"out/build/Release/bin/decompiler{EXE}"
@@ -126,6 +127,23 @@ def source_needs(port):
                   for m in [top] + top.get("extras", [])]:
         if "rip" in model and stale(port.rip(model["rip"])):
             missing.setdefault(model["rip"].split("/")[0], []).append(port.rip(model["rip"]))
+    # the props the mesh step bakes into the background (steps/mesh.py find_rip, in any of the
+    # level's sources' rips): a launcher install extracts the game's levels without rips first, so
+    # their .fr3 and actors can be there without them (Jak 3's Spargus, when the source game is the
+    # target game). One missing extracts all the level's sources again, with their rips.
+    for level in port.levels:
+        if "mesh" not in level:
+            continue
+        props = level["mesh"]["props"]
+        for lv in level.sources:
+            path = f"{src.ENTITIES}/{lv}-actors.json"
+            actors = (json.load(open(path)) or []) if os.path.exists(path) else []
+            lost = [e for e in sorted({a["etype"] for a in actors} & set(props))
+                    if mesh.find_rip(port, level, e) is None]
+            if lost:
+                for s in level.sources:
+                    missing.setdefault(s, []).extend(f"{src.RIPS}/{s}/{e}-lod0.glb" for e in lost)
+                break
     return missing
 
 
