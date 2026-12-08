@@ -7402,6 +7402,7 @@
 (defconstant SMOKE_CINE_FOLLOW 2) ;; behind and above a unit, smoothed
 (defconstant SMOKE_CINE_PAN 3)    ;; still at A, its heading turning
 (defconstant SMOKE_CINE_PROJ 4)   ;; chasing a projectile (UNIT), then held on its burst (trailer v3)
+(defconstant SMOKE_CINE_FPS 5)    ;; first person: from the class model's eyes along the battle view (teaser 1.1.0)
 
 (deftype smoke-cine (structure)
   "The trailer's camera (the `bf-cam-rig-update` wrapper below), what it hides and what it records."
@@ -7561,6 +7562,26 @@
                )
              )
            )
+         )
+       )
+      ((SMOKE_CINE_FPS)
+       ;; 0.25 m over the battle camera's pivot (the class model's eyes) and 0.3 m ahead, along the
+       ;; battle view (`*bf*` view-yaw and view-pitch, which the aim tracker turns onto the enemy),
+       ;; that heading smoothed in B (from the view itself on the first frame: CUR's w at 0)
+       (let ((dir (new 'stack-no-clear 'vector))
+             (cp (cos (-> *bf* view-pitch)))
+             )
+         (set-vector! dir (* cp (sin (-> *bf* view-yaw))) (sin (-> *bf* view-pitch)) (* cp (cos (-> *bf* view-yaw))) 1.0)
+         (if (= (-> c cur w) 0.0)
+             (vector-copy! (-> c b) dir)
+             )
+         (vector-lerp! (-> c b) (-> c b) dir 0.2)
+         (vector-normalize! (-> c b) 1.0)
+         (set! (-> c cur w) 1.0)
+         (bf-cam-pivot eye)
+         (+! (-> eye y) (meters 0.25))
+         (vector+float*! eye eye (-> c b) (meters 0.3))
+         (vector+float*! look eye (-> c b) (meters 20))
          )
        )
       ((SMOKE_CINE_PAN)
@@ -7841,6 +7862,12 @@
 ;; when *smoke-trl-near-r* is over 0, a clash must lie that close to *smoke-trl-near* (`smoke-trl-hotspot`)
 (define *smoke-trl-near* (new 'static 'vector))
 (define *smoke-trl-near-r* 0.0)
+;; how far a new clash must lie from each spot already filmed (`smoke-trl-hotspot`; Spargus is smaller)
+(define *smoke-trl-used-r* (meters 150))
+;; when *smoke-trl-away-r* is over 0, a clash must lie farther than that from *smoke-trl-away* (the
+;; 1.1.0 teaser: Spargus's fights away from the Oracle)
+(define *smoke-trl-away* (new 'static 'vector))
+(define *smoke-trl-away-r* 0.0)
 
 (define *smoke-trl-n* 0)
 
@@ -7875,7 +7902,8 @@
 
 (defun smoke-trl-hotspot ((out vector))
   "The fiercest clash now: the unit with the most units of both sides within 30 m, foes counting
-   double, at least one foe, more than 150 m from the spots already filmed (`*smoke-trl-used*`). Its
+   double, at least one foe, `*smoke-trl-used-r*` (150 m) from the spots already filmed
+   (`*smoke-trl-used*`) and, while `*smoke-trl-away-r*` is set, that far from `*smoke-trl-away*`. Its
    place into OUT; returns its score, 0 for none."
   (let ((n (smoke-trl-gather))
         (best 0)
@@ -7889,10 +7917,15 @@
                       )
                 )
             (dotimes (k *smoke-trl-used-count*)
-              (if (< (vector-vector-xz-distance (-> p root trans) (-> *smoke-trl-used* k)) (meters 150))
+              (if (< (vector-vector-xz-distance (-> p root trans) (-> *smoke-trl-used* k)) *smoke-trl-used-r*)
                   (set! far? #f)
                   )
               )
+            (if (and (< 0.0 *smoke-trl-away-r*)
+                     (< (vector-vector-xz-distance (-> p root trans) *smoke-trl-away*) *smoke-trl-away-r*)
+                     )
+                (set! far? #f)
+                )
             (when far?
               (let ((team (bf-unit-team p))
                     (foes 0)
@@ -27709,6 +27742,949 @@
   0
   )
 
+;; Round 80's watch of the units' moves (battlefront-city.gc `bf-watch-tick`, `bf-watch-report`).
+(define *smoke-r80-w* (new 'static 'array int32 10 0 0 0 0 0 0 0 0 0 0))
+(define-extern bf-watch-reset! (function none))
+(define-extern bf-watch-tick (function none))
+(define-extern bf-watch-report (function string (pointer int32) int))
+
+(defun smoke-r80-watch-start ()
+  "A process that runs `bf-watch-tick` every frame of the fight, from `bf-watch-reset!`."
+  (bf-watch-reset!)
+  (process-spawn-function
+    process
+    (lambda :behavior process ()
+      (process-mask-clear! (-> self mask) menu pause progress freeze)
+      (loop
+        (if (bf-fighting?)
+            (bf-watch-tick)
+            )
+        (suspend)
+        )
+      )
+    :name "smoke-watch"
+    :from *default-dead-pool*
+    :to *pc-pool*
+    )
+  0
+  )
+
+(defbehavior smoke-s230 process ()
+  "Scenario 230 (`smoke-scenario-late`), round 80: a battle of 400 units at once in Jak 2's city (200
+   a side), the Freedom League as a blue guard out of the fight: the armies counted every 20 s for 4
+   minutes (`smoke-r44-army-line`), the squads (`smoke-r79-squads`), the frame rate at 1 and 3
+   minutes, and the units' moves (`bf-watch-tick`): jumps (teleports), speed spikes, sprints, stuck
+   and bridge hops, each side's units in each point's zone and the nav meshes with a unit on them."
+  (set! (-> *bf-config* at-once) 400)
+  (smoke-r44-dma-watch)
+  (smoke-battle-start BF_ZONE_JAK2 BF_TEAM_FF)
+  (smoke-deploy 0 "deploy a blue guard")
+  (smoke-invulnerable #t)
+  (smoke-r80-watch-start)
+  (let ((most 0)
+        (sum 0)
+        (n 0)
+        )
+    (dotimes (k 12)
+      (smoke-wait 20.0)
+      (let ((now (smoke-r44-army-line (if (< k 3) "army early" "army"))))
+        (set! most (max most now))
+        (when (>= k 3)
+          (+! sum now)
+          (+! n 1)
+          )
+        )
+      (when (or (= k 2) (= k 8))
+        (smoke-fps "400 at once")
+        )
+      (when (= k 5)
+        (smoke-r79-squads "2 min")
+        (bf-watch-report "2 min" *smoke-r80-w*)
+        )
+      )
+    (bf-watch-report "4 min" *smoke-r80-w*)
+    (smoke-r79-squads "4 min")
+    (format 0 "SMOKE r80 most awake ~D, mean from 1 min ~D~%" most (/ sum (max 1 n)))
+    (smoke-check "the armies come near 400 (360 at least)" (<= 360 most))
+    (smoke-check "no unit jumps (teleports)" (zero? (-> *smoke-r80-w* 0)))
+    (smoke-check "the global DMA buffer never overflowed" (zero? (-> *smoke-r44-dma-peak* 1)))
+    )
+  0
+  )
+
+(defbehavior smoke-s234 process ()
+  "Scenario 234 (`smoke-scenario-late`), round 80: 400 units at once in Jak 2's city for 12 minutes
+   (1000 units a side, so neither side runs out), the Freedom League as a blue guard out of the
+   fight: the armies and the process heap every minute (`smoke-r44-army-line`), the frame rate at 6
+   and 11 minutes. Scenario 230's 4 minutes saw the heap's free memory fall from 6.3 to 2.1 MB.
+   Checks: the process heap keeps 512 KB free, the global DMA buffer never overflows, the battle
+   still runs."
+  (set! (-> *bf-config* at-once) 400)
+  (set! (-> *bf-config* units) 1000)
+  (smoke-r44-dma-watch)
+  (smoke-battle-start BF_ZONE_JAK2 BF_TEAM_FF)
+  (smoke-deploy 0 "deploy a blue guard")
+  (smoke-invulnerable #t)
+  (let ((low (memory-free *nk-dead-pool*)))
+    (dotimes (k 12)
+      (smoke-wait 60.0)
+      (smoke-r44-army-line "army")
+      (set! low (min low (memory-free *nk-dead-pool*)))
+      (if (or (= k 5) (= k 10))
+          (smoke-fps "400 at once")
+          )
+      )
+    (format 0 "SMOKE r80 lowest process heap free ~D KB~%" (/ low 1024))
+    (smoke-check "the process heap keeps 512 KB free" (< (* 512 1024) low))
+    (smoke-check "the global DMA buffer never overflowed" (zero? (-> *smoke-r44-dma-peak* 1)))
+    (smoke-check "the battle still runs" (bf-fighting?))
+    )
+  0
+  )
+
+;; Round 80: the gaps between Jak 2's city nav meshes facing each other (scratchpad gaps.py), each
+;; its two free edges: a0 a1 then b0 b1, x y z in meters.
+(defconstant SMOKE_R80_GAPS 12)
+(define *smoke-r80-gaps* (new 'static 'array float 144
+    -0.86 8.00 -369.99 -0.86 8.00 -378.75 -0.86 8.00 -378.75 -0.86 8.00 -369.99
+    -162.88 8.00 43.57 -156.31 8.00 43.57 -142.94 8.34 51.81 -180.16 8.34 47.70
+    8.47 8.00 -205.43 5.97 8.00 -228.21 21.10 8.00 -226.12 21.85 8.00 -215.52
+    -131.26 8.00 -67.17 -131.40 8.00 -87.88 -108.06 8.00 -82.04 -107.79 8.00 -68.88
+    -315.36 8.00 -78.44 -315.36 8.00 -90.52 -292.98 8.00 -94.02 -292.88 8.00 -91.33
+    5.03 8.00 163.16 5.18 8.00 171.64 -20.84 8.34 192.11 -21.93 8.34 138.44
+    75.80 8.00 -29.21 82.73 8.00 -28.77 93.12 8.00 -1.23 84.20 8.00 -1.23
+    71.35 8.00 42.01 71.04 8.00 54.87 41.61 8.00 55.55 40.91 8.00 48.66
+    14.75 8.00 -21.73 21.11 8.00 -21.73 31.42 8.00 9.61 20.44 8.00 9.64
+    -60.18 8.00 -22.15 -26.70 8.00 -21.65 -37.58 8.00 13.07 -49.93 8.00 9.60
+    403.55 6.41 -272.13 396.85 6.74 -269.41 378.82 8.00 -296.95 382.32 8.00 -299.53
+    84.97 8.00 -258.57 91.62 8.00 -258.57 92.81 8.00 -224.06 83.76 8.00 -223.34
+  ))
+
+(defun smoke-r80-gap-pt ((g int) (j int) (out vector))
+  "OUT: corner J (0 a0, 1 a1, 2 b0, 3 b1) of gap G, in game units."
+  (let ((b (+ (* 12 g) (* 3 j))))
+    (set-vector! out (meters (-> *smoke-r80-gaps* b)) (meters (-> *smoke-r80-gaps* (+ b 1))) (meters (-> *smoke-r80-gaps* (+ b 2))) 1.0)
+    )
+  out
+  )
+
+(defun smoke-r80-ray ((from vector) (to vector))
+  "A 0.3 m sphere moved from FROM to TO through the scenery: the share of the way to the first
+   hit, below 0 for none."
+  (let ((cq (new 'stack-no-clear 'collide-query)))
+    (vector-copy! (-> cq start-pos) from)
+    (vector-! (-> cq move-dist) to from)
+    (set! (-> cq radius) (meters 0.3))
+    (set! (-> cq collide-with) (collide-spec backgnd))
+    (set! (-> cq ignore-process0) #f)
+    (set! (-> cq ignore-process1) #f)
+    (set! (-> cq ignore-pat) (new 'static 'pat-surface :noentity #x1 :nojak #x1 :probe #x1 :noendlessfall #x1 :board #x1))
+    (set! (-> cq action-mask) (collide-action solid))
+    (fill-and-probe-using-line-sphere *collide-cache* cq)
+    )
+  )
+
+(defun smoke-r80-gap-probe ((g int))
+  "Gap G probed: at 1 m and 2 m over the ground, lines from edge a to edge b at a sixth, half and
+   five sixths of their length (a wall stops them); along its middle, every meter, the ground
+   under it (from 2.5 m over the line down to 3 m under), its highest step. Printed. Returns the
+   lines blocked at 1 m."
+  (let ((a0 (smoke-r80-gap-pt g 0 (new 'stack-no-clear 'vector)))
+        (a1 (smoke-r80-gap-pt g 1 (new 'stack-no-clear 'vector)))
+        (b0 (smoke-r80-gap-pt g 2 (new 'stack-no-clear 'vector)))
+        (b1 (smoke-r80-gap-pt g 3 (new 'stack-no-clear 'vector)))
+        (p (new 'stack-no-clear 'vector))
+        (q (new 'stack-no-clear 'vector))
+        (low 0)
+        (high 0)
+        (ground 0)
+        (steps 0)
+        (step 0.0)
+        (last -1000000.0)
+        )
+    (dotimes (k 3)
+      (let ((t (* (+ 0.5 (the float k)) 0.3333)))
+        ;; a's point at t, b's across from it (a0 faces b1)
+        (vector-lerp! p a0 a1 t)
+        (vector-lerp! q b1 b0 t)
+        (+! (-> p y) (meters 1))
+        (+! (-> q y) (meters 1))
+        (if (>= (smoke-r80-ray p q) 0.0) (+! low 1))
+        (+! (-> p y) (meters 1))
+        (+! (-> q y) (meters 1))
+        (if (>= (smoke-r80-ray p q) 0.0) (+! high 1))
+        )
+      )
+    (let* ((ma (vector-lerp! (new 'stack-no-clear 'vector) a0 a1 0.5))
+           (mb (vector-lerp! (new 'stack-no-clear 'vector) b0 b1 0.5))
+           (n (max 2 (the int (/ (vector-vector-distance ma mb) (meters 1)))))
+           )
+      (dotimes (i (+ n 1))
+        (vector-lerp! p ma mb (/ (the float i) (the float n)))
+        (vector-copy! q p)
+        (+! (-> p y) (meters 2.5))
+        (+! (-> q y) (meters -3))
+        (let ((u (smoke-r80-ray p q)))
+          (when (>= u 0.0)
+            (+! ground 1)
+            (let ((y (+ (-> p y) (* u (- (-> q y) (-> p y))))))
+              (if (> last -100000.0)
+                  (set! step (fmax step (fabs (- y last))))
+                  )
+              (set! last y)
+              )
+            )
+          )
+        )
+      (format 0 "SMOKE gap ~D: walls ~D/3 at 1 m, ~D/3 at 2 m; ground under ~D of ~D points, highest step ~M; "
+              g low high ground (+ n 1) step)
+      (format 0 "middle ~M ~M ~M~%" (-> ma x) (-> ma y) (-> ma z))
+      )
+    low
+    )
+  )
+
+(define *smoke-r80-gap-shots* (new 'static 'boxed-array :type string
+  "r80-gap-0" "r80-gap-1" "r80-gap-2" "r80-gap-3" "r80-gap-4" "r80-gap-5"
+  "r80-gap-6" "r80-gap-7" "r80-gap-8" "r80-gap-9" "r80-gap-10" "r80-gap-11"))
+
+(defbehavior smoke-r80-gap-view process ((g int))
+  "Gap G seen from 16 m beside it (across its line from edge a to edge b), from over the ground or
+   roof there, the camera on its middle, the player's class model hidden: a picture."
+  (let* ((a0 (smoke-r80-gap-pt g 0 (new 'stack-no-clear 'vector)))
+         (a1 (smoke-r80-gap-pt g 1 (new 'stack-no-clear 'vector)))
+         (b0 (smoke-r80-gap-pt g 2 (new 'stack-no-clear 'vector)))
+         (b1 (smoke-r80-gap-pt g 3 (new 'stack-no-clear 'vector)))
+         (ma (vector-lerp! (new 'stack-no-clear 'vector) a0 a1 0.5))
+         (mb (vector-lerp! (new 'stack-no-clear 'vector) b0 b1 0.5))
+         (mid (vector-lerp! (new 'stack-no-clear 'vector) ma mb 0.5))
+         (d (vector-! (new 'stack-no-clear 'vector) mb ma))
+         (to (new 'stack-no-clear 'vector))
+         (av (smoke-av))
+         )
+    (set! (-> d y) 0.0)
+    (vector-normalize! d (meters 16))
+    (set-vector! to (- (-> mid x) (-> d z)) (+ (-> mid y) (meters 40)) (+ (-> mid z) (-> d x)) 1.0)
+    (set! (-> to y) (+ (bf-ground-under to) (meters 0.7)))
+    (vector-copy! (-> *bf* safe) to)
+    (move-to-point! (-> *target* control) to)
+    (if av
+        (logior! (-> av draw status) (draw-control-status no-draw))
+        )
+    (smoke-wait 0.5)
+    (smoke-look-at mid (degrees -4))
+    (smoke-wait 1.0)
+    (smoke-shot (-> *smoke-r80-gap-shots* g))
+    (smoke-wait 0.8)
+    (if av
+        (logclear! (-> av draw status) (draw-control-status no-draw))
+        )
+    )
+  0
+  )
+
+(defbehavior smoke-s231 process ()
+  "Scenario 231 (`smoke-scenario-late`), round 80: the gaps between Jak 2's city nav meshes that
+   face each other (`*smoke-r80-gaps*`), each probed for walls and ground (`smoke-r80-gap-probe`)
+   and pictured (`smoke-r80-gap-view`): which can take a walkable strip and a link (scripts/
+   level_port nav \"links\")."
+  (set! (-> *bf-config* special) 0)
+  (set! (-> *bf-config* ai-special) 0)
+  (smoke-battle-start BF_ZONE_JAK2 BF_TEAM_FF)
+  (smoke-deploy 0 "deploy a blue guard")
+  (smoke-invulnerable #t)
+  (smoke-wait 3.0)
+  (let ((open 0))
+    (dotimes (g SMOKE_R80_GAPS)
+      (smoke-r80-gap-view g)
+      (if (zero? (smoke-r80-gap-probe g))
+          (+! open 1)
+          )
+      )
+    (format 0 "SMOKE r80 gaps open at 1 m: ~D of ~D~%" open SMOKE_R80_GAPS)
+    (smoke-check "every gap probed" #t)
+    )
+  0
+  )
+
+;; ----------------------------------------------------------------------------
+;; Round 80: the 1.1.0 teaser's footage (the trailer's cinematic camera and HD frames, no HUD)
+;; ----------------------------------------------------------------------------
+
+(defbehavior smoke-s232 process ()
+  "Scenario 232 (`smoke-scenario-late`), round 80, the 1.1.0 teaser's Haven City footage: 400 units
+   at once in Jak 2's city, the Freedom League as a blue guard parked out of the shots, the afternoon
+   light, no HUD. After 150 s of battle: the city at war from 150 m up (`smoke-trl-wide`); at the
+   fiercest clashes of four districts an orbit, a crane, a pull-back and a wider orbit
+   (`smoke-trl-wait-hotspot`); a pull-back from a dense fight (`smoke-v4-pullback`); units dropping
+   from the sky. Frames as smoke-hd-teaser-<clip>-<n>.png, no check of its own."
+  (set! (-> *bf-config* at-once) 400)
+  (smoke-mods-toggle "mods-menu-on")
+  (smoke-battle-start BF_ZONE_JAK2 BF_TEAM_FF)
+  (smoke-deploy 0 "deploy a blue guard")
+  (smoke-invulnerable #t)
+  (smoke-cine-start!)
+  (smoke-trl-daylight)
+  (smoke-trl-park)
+  (smoke-step "waiting for the fights")
+  (smoke-wait 150.0)
+  (smoke-trl-wide "teaser-wide")
+  (let ((pa (new 'stack-no-clear 'vector))
+        (pb (new 'stack-no-clear 'vector))
+        (pc (new 'stack-no-clear 'vector))
+        (pd (new 'stack-no-clear 'vector))
+        )
+    (if (> (smoke-trl-wait-hotspot pa 24 120.0) 0)
+        (smoke-trl-orbit-at pa "teaser-orbit-a" (meters 30) (meters 12) 9.0)
+        )
+    (if (> (smoke-trl-wait-hotspot pb 20 60.0) 0)
+        (smoke-trl-crane pb "teaser-crane" 9.0)
+        )
+    (if (> (smoke-trl-wait-hotspot pc 20 60.0) 0)
+        (smoke-trl-pullback pc "teaser-pullback" 10.0)
+        )
+    (if (> (smoke-trl-wait-hotspot pd 16 60.0) 0)
+        (smoke-trl-orbit-at pd "teaser-orbit-b" (meters 40) (meters 20) 9.0)
+        )
+    )
+  (smoke-v4-pullback "teaser-mix-pullback" (meters 60) 10.0)
+  (smoke-trl-sky-drop "teaser-sky-drop" 2 5.0)
+  (smoke-cine-off)
+  0
+  )
+
+(defbehavior smoke-s235 process ()
+  "Scenario 235 (`smoke-scenario-late`), round 80, the 1.1.0 teaser's Haven City footage again, at
+   noon (scenario 232's afternoon came out dusky; its shot from 150 m up and its sky drop showed no
+   unit): 400 units at once, the Freedom League as a blue guard parked out of the shots, no HUD.
+   After 150 s of battle: four pull-backs from dense fights, 10 of each side within 40 m
+   (`smoke-v4-pullback`, 45 to 75 m up), and two orbits at the fiercest clashes, 30 m off and 12 m
+   up, then 45 m off and 22 m up. Frames as smoke-hd-teaser2-<clip>-<n>.png, no check of its own."
+  (set! (-> *bf-config* at-once) 400)
+  (set! *smoke-trl-hour* 12)
+  (smoke-mods-toggle "mods-menu-on")
+  (smoke-battle-start BF_ZONE_JAK2 BF_TEAM_FF)
+  (smoke-deploy 0 "deploy a blue guard")
+  (smoke-invulnerable #t)
+  (smoke-cine-start!)
+  (smoke-trl-daylight)
+  (smoke-trl-park)
+  (smoke-step "waiting for the fights")
+  (smoke-wait 150.0)
+  (smoke-trl-daylight)
+  (smoke-v4-pullback "teaser2-pull-a" (meters 55) 9.0)
+  (smoke-v4-pullback "teaser2-pull-b" (meters 70) 9.0)
+  (let ((pa (new 'stack-no-clear 'vector))
+        (pb (new 'stack-no-clear 'vector))
+        )
+    (if (> (smoke-trl-wait-hotspot pa 30 90.0) 0)
+        (smoke-trl-orbit-at pa "teaser2-orbit-a" (meters 30) (meters 12) 9.0)
+        )
+    (smoke-v4-pullback "teaser2-pull-c" (meters 45) 9.0)
+    (if (> (smoke-trl-wait-hotspot pb 24 90.0) 0)
+        (smoke-trl-orbit-at pb "teaser2-orbit-b" (meters 45) (meters 22) 9.0)
+        )
+    )
+  (smoke-v4-pullback "teaser2-pull-d" (meters 75) 9.0)
+  (smoke-cine-off)
+  0
+  )
+
+(defbehavior smoke-s233 process ()
+  "Scenario 233 (`smoke-scenario-late`), round 80, the 1.1.0 teaser's Spargus footage: the Freedom
+   League as a blue guard parked out of the shots, no HUD. Once the armies reach the Oracle (60 s):
+   an orbit around it in its Dark Makers' shield, 45 m off and 16 m up; a crane and a wide orbit at
+   the fiercest clashes; a high orbit 90 m off and 45 m up. Then the Oracle blown up (its shield and
+   health taken, a Krimzon Guard's blow) seen still from 150 m off and 45 m up: the Super Nova's
+   mushroom, 14 s. At 13:00, set again before the shots (the game's clock runs: run r80-233a, with
+   none set, was at night). Frames as smoke-hd-teaser-<clip>-<n>.png, no check of its own."
+  (set! *smoke-trl-hour* 13)
+  (smoke-battle-start BF_ZONE_SPARGUS BF_TEAM_FF)
+  (smoke-deploy 0 "deploy a blue guard in Spargus")
+  (smoke-invulnerable #t)
+  (smoke-cine-start!)
+  (smoke-trl-park)
+  (smoke-wait-for 30.0 (lambda () (handle->process (-> *bf-artifact* proc))))
+  (smoke-step "waiting for the armies at the Oracle")
+  (smoke-wait 60.0)
+  (smoke-trl-daylight)
+  (let ((art (the-as process-drawable (handle->process (-> *bf-artifact* proc))))
+        (at (new 'stack-no-clear 'vector))
+        (pb (new 'stack-no-clear 'vector))
+        )
+    (when art
+      (vector-copy! at (-> art root trans))
+      (smoke-trl-orbit-at at "teaser-oracle-orbit" (meters 45) (meters 16) 12.0)
+      (if (> (smoke-trl-wait-hotspot pb 12 40.0) 0)
+          (smoke-trl-crane pb "teaser-sp-crane" 9.0)
+          )
+      (if (> (smoke-trl-wait-hotspot pb 10 40.0) 0)
+          (smoke-trl-orbit-at pb "teaser-sp-orbit" (meters 35) (meters 14) 9.0)
+          )
+      (smoke-trl-orbit-at at "teaser-oracle-high" (meters 90) (meters 45) 12.0)
+      ;; the blast, from far: the camera still, looking at the Oracle 40 m up (the cloud rises)
+      (let* ((ang (smoke-trl-clear-dir at (meters 150) (meters 45)))
+             (eye (new 'stack-no-clear 'vector))
+             (look (vector-copy! (new 'stack-no-clear 'vector) at))
+             )
+        (set-vector! eye (+ (-> at x) (* (meters 150) (sin ang))) (+ (-> at y) (meters 45))
+                     (+ (-> at z) (* (meters 150) (cos ang))) 1.0)
+        (+! (-> look y) (meters 40))
+        (smoke-cine-line eye eye look 1.0)
+        (smoke-wait 1.0)
+        (smoke-hd-start "teaser-oracle-blast" 2)
+        (smoke-wait 1.5)
+        (let ((oracle (the-as bf-artifact (handle->process (-> *bf-artifact* proc)))))
+          (when oracle
+            (set! (-> oracle shield-hp) 0.0)
+            (set! (-> oracle hp) 1.0)
+            (let ((kg (smoke-r73-unit BF_TEAM_KG)))
+              (if kg
+                  (bf-boss-send-attack oracle kg 100.0 (penetrate touch) 'generic)
+                  )
+              )
+            )
+          )
+        (smoke-wait 14.0)
+        (smoke-hd-stop)
+        (format 0 "SMOKE teaser blast: on ~A~%" (bf-nuke-on?))
+        )
+      )
+    )
+  (smoke-cine-off)
+  0
+  )
+
+;; ----------------------------------------------------------------------------
+;; Round 80: the 1.1.0 teaser's second footage (the user's review: Haven City shorter, from high up,
+;; at eye level and in a soldier's eyes; Spargus away from the Oracle)
+;; ----------------------------------------------------------------------------
+
+(defbehavior smoke-r80-fps process ((clip string))
+  "The 1.1.0 teaser: a blue guard's first-person view (`SMOKE_CINE_FPS`) in a dense fight
+   (`smoke-v4-pov-spot`), its class model hidden, no HUD, the aim tracker on an enemy, shots at its
+   chest (`*smoke-cine*` aim?) fired only while the aim is on one: runs in, bursts, strafes and
+   bursts, fires crouched, the grenade launcher on a group twice, runs in for the tazer twice: CLIP,
+   about 11 s. The battle camera back after. Returns #t when filmed."
+  (when (smoke-v4-pov-spot)
+    (let ((av (smoke-av)))
+      (smoke-neutral)
+      (if av
+          (logior! (-> av draw status) (draw-control-status no-draw))
+          )
+      (smoke-aim-on! #t)
+      (smoke-cine-set SMOKE_CINE_FPS (-> *target* control trans) 0.0 0.0 0.0 0.0 0.0)
+      (set! (-> *smoke-cine* probe?) #f)
+      (set! (-> *smoke-cine* aim?) #t)
+      (smoke-wait 0.8)
+      (smoke-hd-start clip 2)
+      (smoke-aim-run-to (meters 14) 1.2)
+      (smoke-aim-burst (pad-buttons r1) 1.4)
+      (smoke-stick 0 128 128 128)
+      (smoke-aim-burst (pad-buttons r1) 1.2)
+      (smoke-stick 128 128 128 128)
+      (set! (-> *smoke-aim* base) (the-as int (pad-buttons l1)))
+      (smoke-aim-burst (pad-buttons r1) 1.2)
+      (set! (-> *smoke-aim* base) 0)
+      (smoke-press (pad-buttons up) 0.4)
+      (smoke-aim-group)
+      (smoke-aim-tap (pad-buttons r1) 1.2)
+      (smoke-aim-tap (pad-buttons r1) 1.2)
+      (smoke-press (pad-buttons left) 0.4)
+      (smoke-aim-run-to (meters 9) 1.2)
+      (smoke-aim-tap (pad-buttons r1) 1.2)
+      (smoke-aim-tap (pad-buttons r1) 1.0)
+      (smoke-hd-stop)
+      (smoke-aim-off!)
+      (smoke-press (pad-buttons down) 0.4)
+      (smoke-cine-off)
+      (if av
+          (logclear! (-> av draw status) (draw-control-status no-draw))
+          )
+      )
+    (return #t)
+    )
+  #f
+  )
+
+(defbehavior smoke-r80-ground process ((pos vector) (clip string) (radius float) (secs float))
+  "The 1.1.0 teaser: a clash at eye level: the cinematic camera 1.4 m over POS, RADIUS off, turning 8
+   degrees a second from 30 degrees before its clearest heading, looking at 2 m over POS (kept out
+   of the scenery): CLIP for SECS."
+  (let ((a0 (smoke-trl-clear-dir pos radius (meters 1.4))))
+    (smoke-cine-set SMOKE_CINE_ORBIT pos radius (meters 1.4) (- a0 (degrees 30)) (degrees 8) (meters 2))
+    )
+  (smoke-wait 0.5)
+  (smoke-cine-take clip secs 2)
+  0
+  )
+
+(defbehavior smoke-r80-chase process ((pos vector) (clip string))
+  "The 1.1.0 teaser: the guard of either side nearest POS (a clash), 12 to 60 m off, chased at eye
+   level, 4.5 m behind it and 2 m up, looking 10 m ahead of it (`SMOKE_CINE_FOLLOW`): CLIP, 8 s.
+   Returns #t when one was found."
+  (let ((h (smoke-trl-unit 'crimson-guard 'crimson-guard -1 pos (meters 60) (meters 12))))
+    (when (handle->process h)
+      (smoke-cine-set SMOKE_CINE_FOLLOW pos (meters 4.5) (meters 2) 0.0 0.0 (meters 1.2))
+      (set! (-> *smoke-cine* unit) h)
+      (smoke-wait 1.0)
+      (smoke-cine-take clip 8.0 2)
+      (return #t)
+      )
+    )
+  (format 0 "SMOKE teaser: no guard to chase~%")
+  #f
+  )
+
+(defbehavior smoke-r80-lane process ((clip string) (secs float))
+  "The 1.1.0 teaser, Spargus: the Krimzon Guard's way from its camp (point 1) to the Oracle (point
+   2) flown over, from 50 m over its first quarter to 25 m over two thirds of it, looking at 3 m
+   over the Oracle, no scenery probe: CLIP for SECS."
+  (let ((kg (-> *bf* points 1 pos))
+        (orc (-> *bf* points 2 pos))
+        (a (new 'stack-no-clear 'vector))
+        (b (new 'stack-no-clear 'vector))
+        (look (new 'stack-no-clear 'vector))
+        )
+    (vector-lerp! a kg orc 0.25)
+    (+! (-> a y) (meters 50))
+    (vector-lerp! b kg orc 0.65)
+    (+! (-> b y) (meters 25))
+    (vector-copy! look orc)
+    (+! (-> look y) (meters 3))
+    (format 0 "SMOKE teaser lane: the camp ~M m from the Oracle~%" (vector-vector-distance kg orc))
+    (smoke-cine-line a b look secs)
+    (smoke-wait 0.3)
+    (smoke-cine-take clip secs 2)
+    )
+  0
+  )
+
+(defbehavior smoke-s236 process ()
+  "Scenario 236 (`smoke-scenario-late`), round 80, the 1.1.0 teaser's Haven City footage at eye
+   level and in a soldier's eyes (the user's review asked for more varied angles): 400 units at once
+   at noon, the Freedom League as a blue guard, no HUD. After 150 s of battle: three first-person
+   shots in dense fights (`smoke-r80-fps`), two orbits at eye level at the fiercest clashes
+   (`smoke-r80-ground`), two guards chased at eye level (`smoke-r80-chase`), a jetpack seen from the
+   ground (`smoke-trl-low-jet`); Jak parked out of the shots between. Frames as
+   smoke-hd-teaser3-<clip>-<n>.png, no check of its own."
+  (set! (-> *bf-config* at-once) 400)
+  (set! *smoke-trl-hour* 12)
+  (smoke-mods-toggle "mods-menu-on")
+  (smoke-battle-start BF_ZONE_JAK2 BF_TEAM_FF)
+  (smoke-deploy 0 "deploy a blue guard")
+  (smoke-invulnerable #t)
+  (smoke-cine-start!)
+  (smoke-trl-daylight)
+  (smoke-trl-park)
+  (smoke-step "waiting for the fights")
+  (smoke-wait 150.0)
+  (let ((pa (new 'stack-no-clear 'vector)))
+    (smoke-trl-daylight)
+    (smoke-r80-fps "teaser3-fps-a")
+    (smoke-trl-park)
+    (smoke-trl-daylight)
+    (when (> (smoke-trl-wait-hotspot pa 24 60.0) 0)
+      (smoke-r80-ground pa "teaser3-ground-a" (meters 10) 9.0)
+      (smoke-r80-chase pa "teaser3-chase-a")
+      (smoke-trl-low-jet pa "teaser3-lowjet")
+      )
+    (smoke-cine-off)
+    (smoke-trl-daylight)
+    (smoke-r80-fps "teaser3-fps-b")
+    (smoke-trl-park)
+    (smoke-trl-daylight)
+    (when (> (smoke-trl-wait-hotspot pa 20 60.0) 0)
+      (smoke-r80-ground pa "teaser3-ground-b" (meters 12) 9.0)
+      (smoke-r80-chase pa "teaser3-chase-b")
+      )
+    (smoke-cine-off)
+    (smoke-trl-daylight)
+    (smoke-r80-fps "teaser3-fps-c")
+    )
+  (smoke-cine-off)
+  0
+  )
+
+(defbehavior smoke-s237 process ()
+  "Scenario 237 (`smoke-scenario-late`), round 80, the 1.1.0 teaser's Spargus footage away from the
+   Oracle and at eye level (the user's review: varied angles and places of the battlefield): at
+   13:00, the Freedom League as a blue guard, no HUD. Once the armies meet (50 s): the Krimzon
+   Guard's way flown over (`smoke-r80-lane`); clashes more than 35 m from the Oracle
+   (`*smoke-trl-away*`), 40 m from each other, at eye level (`smoke-r80-ground`), from a high orbit
+   40 m off and 25 m up, a guard chased at eye level, a jetpack from the ground; then two
+   first-person shots (`smoke-r80-fps`). Frames as smoke-hd-teaser3-sp-<clip>-<n>.png, no check of
+   its own."
+  (set! *smoke-trl-hour* 13)
+  (smoke-battle-start BF_ZONE_SPARGUS BF_TEAM_FF)
+  (smoke-deploy 0 "deploy a blue guard in Spargus")
+  (smoke-invulnerable #t)
+  (smoke-cine-start!)
+  (smoke-trl-park)
+  (smoke-wait-for 30.0 (lambda () (handle->process (-> *bf-artifact* proc))))
+  (smoke-step "waiting for the armies")
+  (smoke-wait 50.0)
+  (smoke-trl-daylight)
+  (smoke-r80-lane "teaser3-sp-lane" 9.0)
+  (let ((art (the-as process-drawable (handle->process (-> *bf-artifact* proc))))
+        (pa (new 'stack-no-clear 'vector))
+        )
+    (when art
+      (vector-copy! *smoke-trl-away* (-> art root trans))
+      (set! *smoke-trl-away-r* (meters 35))
+      )
+    (set! *smoke-trl-used-r* (meters 40))
+    (smoke-trl-daylight)
+    (when (> (smoke-trl-wait-hotspot pa 8 40.0) 0)
+      (smoke-r80-ground pa "teaser3-sp-ground-a" (meters 10) 9.0)
+      (smoke-r80-chase pa "teaser3-sp-chase-a")
+      )
+    (smoke-trl-daylight)
+    (when (> (smoke-trl-wait-hotspot pa 8 40.0) 0)
+      (smoke-trl-orbit-at pa "teaser3-sp-high" (meters 40) (meters 25) 9.0)
+      (smoke-trl-low-jet pa "teaser3-sp-lowjet")
+      )
+    (smoke-trl-daylight)
+    (if (> (smoke-trl-wait-hotspot pa 8 40.0) 0)
+        (smoke-r80-ground pa "teaser3-sp-ground-b" (meters 12) 9.0)
+        )
+    (set! *smoke-trl-away-r* 0.0)
+    (set! *smoke-trl-used-r* (meters 150))
+    (smoke-cine-off)
+    (smoke-trl-daylight)
+    (smoke-r80-fps "teaser3-sp-fps-a")
+    (smoke-trl-park)
+    (smoke-trl-daylight)
+    (smoke-r80-fps "teaser3-sp-fps-b")
+    )
+  (smoke-cine-off)
+  0
+  )
+
+(define *smoke-r81-top* (new 'static 'array float 2)) ;; the fastest guard, robotguard on foot
+(define *smoke-r81-sum* (new 'static 'array float 2)) ;; their moving speeds summed
+(define *smoke-r81-n* (new 'static 'array int32 2))   ;; how many moving samples of each
+(define *smoke-r81-ball* 0)                           ;; robotguard samples rolling as a ball
+;; moving samples of each kind (6 a kind: guards, then robotguards on foot) by speed band:
+;; 1 to 8 m/s (a walk), 8 to 16, 16 to 22 (a guard's 19 m/s run), 22 to 30, 30 to 40 (the robotguards'
+;; run of 3 times the stock, 36 m/s, until round 81), 40 and over
+(define *smoke-r81-band* (new 'static 'array int32 12))
+
+(defun smoke-r81-band ((v float))
+  "The speed band of `*smoke-r81-band*` that ground speed V falls in, 0 to 5."
+  (cond
+    ((< v (meters 8)) 0)
+    ((< v (meters 16)) 1)
+    ((< v (meters 22)) 2)
+    ((< v (meters 30)) 3)
+    ((< v (meters 40)) 4)
+    (else 5)
+    )
+  )
+
+(defun smoke-r81-ball? ((p process-drawable))
+  "Whether robotguard P rolls as a ball: in a stock roll state (roll-enter, roll-chase, roll-exit,
+   exit-transport), or one of its playing clips its idle-to-ball, ball or ball-to-idle (12 to 14 of
+   its art group: a march's roll, `bf-city-roll!`)."
+  (let ((st (-> p next-state name))
+        (ag (-> p draw art-group))
+        (ball? #f)
+        )
+    (if (or (= st 'roll-enter) (= st 'roll-chase) (= st 'roll-exit) (= st 'exit-transport))
+        (set! ball? #t)
+        )
+    (dotimes (c (-> p skel active-channels))
+      (let ((fg (-> p skel channel c frame-group)))
+        (if (or (= fg (-> ag data 12)) (= fg (-> ag data 13)) (= fg (-> ag data 14)))
+            (set! ball? #t)
+            )
+        )
+      )
+    ball?
+    )
+  )
+
+(defbehavior smoke-r81-speeds process ((secs float))
+  "Round 81: for SECS, twice a second, the ground speed over one frame of each awake guard and
+   robotguard (`smoke-collect`, 96 of each type at most) moving faster than 1 m/s, the distance over
+   its own clock's frame time. A robotguard rolling as a ball (`smoke-r81-ball?`) is only counted
+   (`*smoke-r81-ball*`); the others give each kind's samples by speed band (`*smoke-r81-band*`),
+   fastest and summed speeds
+   (`*smoke-r81-top*`, `*smoke-r81-sum*`, `*smoke-r81-n*`: 0 the guards, 1 the robotguards)."
+  (dotimes (k 2)
+    (set! (-> *smoke-r81-top* k) 0.0)
+    (set! (-> *smoke-r81-sum* k) 0.0)
+    (set! (-> *smoke-r81-n* k) 0)
+    )
+  (dotimes (k 12)
+    (set! (-> *smoke-r81-band* k) 0)
+    )
+  (set! *smoke-r81-ball* 0)
+  (let ((t0 (smoke-now)))
+    (while (< (- (smoke-now) t0) (the int (* 300.0 secs)))
+      (dotimes (pair 2)
+        (let* ((sym (if (zero? pair) 'crimson-guard 'roboguard-city))
+               (n (smoke-collect sym sym))
+               (pos (new 'stack-no-clear 'inline-array 'vector 96))
+               )
+          (dotimes (i n)
+            (let ((p (the-as process-drawable (handle->process (-> *smoke-handles* i)))))
+              (if p
+                  (vector-copy! (-> pos i) (-> p root trans))
+                  )
+              )
+            )
+          (suspend)
+          (dotimes (i n)
+            (let ((p (the-as process-drawable (handle->process (-> *smoke-handles* i)))))
+              (when (and p (>= (bf-unit-team p) 0) (-> p next-state) (!= (-> p next-state name) 'inactive)
+                         (= (bf-unit-kind p) (* 2 pair)))
+                (let ((v (/ (vector-vector-xz-distance (-> p root trans) (-> pos i))
+                            (fmax 0.001 (-> p clock seconds-per-frame))
+                            )
+                         )
+                      )
+                  (when (and (< (meters 1) v) (< v (meters 80)))
+                    (cond
+                      ((and (= pair 1) (smoke-r81-ball? p))
+                       (+! *smoke-r81-ball* 1)
+                       )
+                      (else
+                        (+! (-> *smoke-r81-band* (+ (* 6 pair) (smoke-r81-band v))) 1)
+                        (set! (-> *smoke-r81-top* pair) (fmax (-> *smoke-r81-top* pair) v))
+                        (+! (-> *smoke-r81-sum* pair) v)
+                        (+! (-> *smoke-r81-n* pair) 1)
+                        )
+                      )
+                    )
+                  )
+                )
+              )
+            )
+          )
+        )
+      (smoke-wait 0.5)
+      )
+    )
+  0
+  )
+
+(defbehavior smoke-s238 process ()
+  "Scenario 238 (`smoke-scenario-late`), round 81, the author's three requests: the East Market
+   (ctymarkb) without its raised hover-vehicle road and its parasols (port.jsonc hide_prototypes),
+   filmed before the armies come: a crane 110 m up across its south side and one 45 m up across its
+   north side, both looking at its middle (the road lay over x 400 to 730 m, z 420 to 707 m), and
+   an orbit at eye level on its point;
+   then, at the fiercest clash, the robotguards on foot no faster than the guards
+   (`*bf-unit-pace*`, `smoke-r81-speeds`). The gk log is read afterwards: no 'indirect
+   createchildsound' (the guards' walk sound starts the armor's clink, copied into BFSOUNDS). A
+   Haven City battle at noon, the Freedom League as a blue guard."
+  (set! *smoke-trl-hour* 12)
+  (smoke-mods-toggle "mods-menu-on")
+  (smoke-battle-start BF_ZONE_JAK2 BF_TEAM_FF)
+  (smoke-deploy 0 "deploy a blue guard")
+  (smoke-invulnerable #t)
+  (smoke-cine-start!)
+  (smoke-trl-daylight)
+  (smoke-trl-park)
+  (let ((mk (new 'stack-no-clear 'vector))
+        (pa (new 'stack-no-clear 'vector))
+        (a (new 'stack-no-clear 'vector))
+        (b (new 'stack-no-clear 'vector))
+        )
+    ;; the market's middle and its point
+    (set-vector! mk (meters 565.0) (meters 8.0) (meters 563.0) 1.0)
+    (set-vector! pa (meters 524.29) (meters 8.41) (meters 475.59) 1.0)
+    (set-vector! a (meters 420.0) (meters 110.0) (meters 400.0) 1.0)
+    (set-vector! b (meters 710.0) (meters 110.0) (meters 400.0) 1.0)
+    (smoke-cine-line a b mk 8.0)
+    (smoke-wait 0.3)
+    (smoke-cine-take "r81-crane-high" 8.0 4)
+    (set-vector! a (meters 430.0) (meters 45.0) (meters 730.0) 1.0)
+    (set-vector! b (meters 700.0) (meters 45.0) (meters 730.0) 1.0)
+    (smoke-cine-line a b mk 10.0)
+    (smoke-wait 0.3)
+    (smoke-cine-take "r81-crane-low" 10.0 4)
+    (smoke-r80-ground pa "r81-market-ground" (meters 12) 6.0)
+    (smoke-cine-off)
+    (smoke-step "waiting for the fights")
+    (smoke-wait 60.0)
+    (smoke-trl-daylight)
+    (when (> (smoke-trl-wait-hotspot pa 16 60.0) 0)
+      (smoke-cine-set SMOKE_CINE_ORBIT pa (meters 16) (meters 3) 0.0 (degrees 6) (meters 2))
+      (smoke-hd-start "r81-speeds" 30)
+      (smoke-r81-speeds 30.0)
+      (smoke-hd-stop)
+      )
+    )
+  (smoke-cine-off)
+  (let ((ng (-> *smoke-r81-n* 0))
+        (nr (-> *smoke-r81-n* 1))
+        )
+    (format 0 "SMOKE r81 guards: fastest ~M m/s, mean ~M m/s over ~D samples~%" (-> *smoke-r81-top* 0)
+            (/ (-> *smoke-r81-sum* 0) (the float (max 1 ng))) ng)
+    (format 0 "SMOKE r81 robotguards on foot: fastest ~M m/s, mean ~M m/s over ~D samples; ~D rolling~%"
+            (-> *smoke-r81-top* 1) (/ (-> *smoke-r81-sum* 1) (the float (max 1 nr))) nr *smoke-r81-ball*)
+    (dotimes (pair 2)
+      (format 0 "SMOKE r81 ~A by band (1-8, 8-16, 16-22, 22-30, 30-40, 40+ m/s):"
+              (if (zero? pair) "guards" "robotguards"))
+      (dotimes (b 6)
+        (format 0 " ~D" (-> *smoke-r81-band* (+ (* 6 pair) b)))
+        )
+      (format 0 "~%")
+      )
+    (smoke-check "robotguards on foot were measured" (< 0 nr))
+    ;; at the old pace (36 m/s) the robots' run filled the 30 to 40 band
+    (smoke-check "under 5 % of the robotguards' samples on foot faster than a guard's run (22 m/s)"
+                 (< (* 20 (+ (-> *smoke-r81-band* 9) (-> *smoke-r81-band* 10))) nr))
+    (smoke-check "the robotguards on foot fill the guards' run band (16 to 22 m/s) as the guards do, within 2 times"
+                 (and (< 0 (-> *smoke-r81-band* 2)) (< 0 (-> *smoke-r81-band* 8))
+                      (< (* nr (-> *smoke-r81-band* 2)) (* 2 ng (-> *smoke-r81-band* 8)))
+                      (< (* ng (-> *smoke-r81-band* 8)) (* 2 nr (-> *smoke-r81-band* 2)))))
+    )
+  0
+  )
+
+(defun smoke-r81-probe-down ((x float) (z float))
+  "Round 81: the height (meters) of the first scenery a 0.2 m sphere meets falling from 40 m to the
+   ground's -2 m at X, Z (meters); -1.0 when it meets nothing."
+  (let ((cq (new 'stack-no-clear 'collide-query)))
+    (set! (-> cq radius) (meters 0.2))
+    (set! (-> cq collide-with) (collide-spec backgnd obstacle))
+    (set! (-> cq ignore-process0) *target*)
+    (set! (-> cq ignore-process1) #f)
+    (set! (-> cq ignore-pat) (new 'static 'pat-surface :nocamera #x1 :probe #x1 :noendlessfall #x1))
+    (set! (-> cq action-mask) (collide-action solid))
+    (set-vector! (-> cq start-pos) (meters x) (meters 40) (meters z) 1.0)
+    (set-vector! (-> cq move-dist) 0.0 (meters -42) 0.0 0.0)
+    (let ((t (fill-and-probe-using-line-sphere *collide-cache* cq)))
+      (if (< t 0.0)
+          -1.0
+          (- 40.0 (* 42.0 t))
+          )
+      )
+    )
+  )
+
+;; the East Market's old raised road, in meters: its centerline's corners, west end to east end
+(define *smoke-r81-road* (new 'static 'array float 12 397.0 697.0 528.0 697.0 528.0 608.0 656.0 608.0 656.0 430.0 735.0 430.0))
+
+(defbehavior smoke-s239 process ()
+  "Scenario 239 (`smoke-scenario-late`), round 81, the author's report on 238's build: the East
+   Market's raised road kept its collision (Jak 2 keeps its deck's in the market's own mesh, 2 m
+   under its glass) and its red lamps. Before the armies come: a sphere dropped from 40 m every 4 m
+   along the road's centerline (`*smoke-r81-road*`) and 8 m to each side of it, each first hit
+   logged: none may stop above the ground (9.7 m), but on the landing the road's west end met (x
+   under 402); Jak dropped from 26 m over the road's middle, its east ramp and its
+   west end, his height 3 s later logged (the ground 8.4 m); then the camera along the old deck at
+   its height, on both ends and from under it, then from 110 m over the market. Frames as
+   smoke-hd-r81-<clip>-<n>.png."
+  (set! *smoke-trl-hour* 12)
+  (smoke-mods-toggle "mods-menu-on")
+  (smoke-battle-start BF_ZONE_JAK2 BF_TEAM_FF)
+  (smoke-deploy 0 "deploy a blue guard")
+  (smoke-invulnerable #t)
+  (smoke-cine-start!)
+  (smoke-trl-daylight)
+  (let ((deck 0)
+        (n 0)
+        (r *smoke-r81-road*)
+        )
+    (dotimes (seg 5)
+      (let* ((x0 (-> r (* 2 seg)))
+             (z0 (-> r (+ (* 2 seg) 1)))
+             (x1 (-> r (+ (* 2 seg) 2)))
+             (z1 (-> r (+ (* 2 seg) 3)))
+             (len (sqrtf (+ (* (- x1 x0) (- x1 x0)) (* (- z1 z0) (- z1 z0)))))
+             (steps (the int (/ len 4.0)))
+             )
+        (dotimes (side 3)
+          ;; lane SIDE: the centerline, then 8 m to its left and to its right
+          (let ((off (* 8.0 (the float (- side 1)))))
+            (dotimes (k (+ steps 1))
+              (let* ((f (/ (the float k) (the float (max 1 steps))))
+                     (x (+ x0 (* f (- x1 x0)) (/ (* off (- z0 z1)) len)))
+                     (z (+ z0 (* f (- z1 z0)) (/ (* off (- x1 x0)) len)))
+                     (y (smoke-r81-probe-down x z))
+                     )
+                (+! n 1)
+                (if (and (< 9.7 y) (< 402.0 x))
+                    (+! deck 1)
+                    )
+                (format 0 "SMOKE r81 probe ~,,1f ~,,1f: ~,,2f~%" x z y)
+                )
+              )
+            )
+          )
+        )
+      )
+    (format 0 "SMOKE r81 probes: ~D, ~D stopped above the ground~%" n deck)
+    (smoke-check "no probe over the old road stops above the ground (9.7 m), the west landing aside" (and (< 120 n) (zero? deck)))
+    )
+  (let ((at (new 'stack-no-clear 'vector))
+        (low 0)
+        )
+    (dotimes (i 3)
+      (case i
+        ((0) (set-vector! at (meters 590.0) (meters 26.0) (meters 608.0) 1.0))
+        ((1) (set-vector! at (meters 700.0) (meters 26.0) (meters 430.0) 1.0))
+        (else (set-vector! at (meters 410.0) (meters 26.0) (meters 697.0) 1.0))
+        )
+      (move-to-point! (-> *target* control) at)
+      (smoke-wait 3.0)
+      (format 0 "SMOKE r81 Jak dropped at ~,,1f ~,,1f: now at ~M m~%" (/ (-> at x) 4096.0) (/ (-> at z) 4096.0)
+              (-> *target* control trans y))
+      (if (< (-> *target* control trans y) (meters 10))
+          (+! low 1)
+          )
+      )
+    (smoke-check "Jak dropped over the old road lands on the ground three times out of three" (= low 3))
+    )
+  (smoke-trl-park)
+  (let ((a (new 'stack-no-clear 'vector))
+        (b (new 'stack-no-clear 'vector))
+        (look (new 'stack-no-clear 'vector))
+        )
+    ;; along the old deck, at its height, west to east on its middle leg
+    (set-vector! a (meters 532.0) (meters 19.5) (meters 608.0) 1.0)
+    (set-vector! b (meters 650.0) (meters 19.5) (meters 608.0) 1.0)
+    (set-vector! look (meters 700.0) (meters 17.0) (meters 608.0) 1.0)
+    (smoke-cine-line a b look 6.0)
+    (smoke-wait 0.3)
+    (smoke-cine-take "r81-road-mid" 6.0 4)
+    ;; the east end, where the road went down to the market's wall
+    (set-vector! a (meters 640.0) (meters 24.0) (meters 436.0) 1.0)
+    (set-vector! b (meters 690.0) (meters 18.0) (meters 436.0) 1.0)
+    (set-vector! look (meters 740.0) (meters 10.0) (meters 430.0) 1.0)
+    (smoke-cine-line a b look 6.0)
+    (smoke-wait 0.3)
+    (smoke-cine-take "r81-road-east" 6.0 4)
+    ;; the west end
+    (set-vector! a (meters 500.0) (meters 24.0) (meters 690.0) 1.0)
+    (set-vector! b (meters 440.0) (meters 18.0) (meters 690.0) 1.0)
+    (set-vector! look (meters 392.0) (meters 14.0) (meters 697.0) 1.0)
+    (smoke-cine-line a b look 6.0)
+    (smoke-wait 0.3)
+    (smoke-cine-take "r81-road-west" 6.0 4)
+    ;; from the ground, looking up along the north leg where the deck stood
+    (set-vector! a (meters 662.0) (meters 9.5) (meters 590.0) 1.0)
+    (set-vector! b (meters 662.0) (meters 9.5) (meters 470.0) 1.0)
+    (set-vector! look (meters 656.0) (meters 20.0) (meters 420.0) 1.0)
+    (smoke-cine-line a b look 6.0)
+    (smoke-wait 0.3)
+    (smoke-cine-take "r81-road-under" 6.0 4)
+    ;; the market from 110 m, as scenario 238's first crane: the player guide's picture
+    (set-vector! a (meters 420.0) (meters 110.0) (meters 400.0) 1.0)
+    (set-vector! b (meters 710.0) (meters 110.0) (meters 400.0) 1.0)
+    (set-vector! look (meters 565.0) (meters 8.0) (meters 563.0) 1.0)
+    (smoke-cine-line a b look 8.0)
+    (smoke-wait 0.3)
+    (smoke-cine-take "r81-crane-high" 8.0 4)
+    )
+  (smoke-cine-off)
+  0
+  )
+
 (defbehavior smoke-scenario-late process ()
   "Scenarios 36 to 40 (rounds 26 and 27), each in a function of its own, out of `smoke-scenario`:
    with them in it, the register allocator gave up on its size (RegAlloc Error)."
@@ -27851,6 +28827,16 @@
       ((227) (smoke-s227))
       ((228) (smoke-s228))
       ((229) (smoke-s229))
+      ((230) (smoke-s230))
+      ((231) (smoke-s231))
+      ((232) (smoke-s232))
+      ((233) (smoke-s233))
+      ((234) (smoke-s234))
+      ((235) (smoke-s235))
+      ((236) (smoke-s236))
+      ((237) (smoke-s237))
+      ((238) (smoke-s238))
+      ((239) (smoke-s239))
       ((125) (smoke-s125))
       ((124) (smoke-s124))
       ((123) (smoke-s123))

@@ -3,7 +3,8 @@
 This guide explains how the Battlefront mod for Jak 3 works, for developers and agents who change
 it: the ideas it rests on, how a battle runs, where the code lives, which engine limits it raises
 and how to test it. Players read the root [`README.md`](../../../README.md) and each class's page in
-[`docs/classes`](../../classes/README.md); the smoke tests are in
+[`docs/classes`](../../classes/README.md); each class's exact numbers, timings and animation clips are in
+[`battlefront_classes.md`](battlefront_classes.md); the smoke tests are in
 [`battlefront_tests.md`](battlefront_tests.md).
 
 **The mod's page** (AGENTS.md rule 8): https://claude.ai/artifact/Ub1nL2SLmu6ksaNHxmdwhe presents the mod as
@@ -11,7 +12,7 @@ the root `README.md` does, with its pictures; a change to the mod updates it wit
 
 **Unit pages** (AGENTS.md rule 7): a Claude artifact for each unit lists every animation it plays in
 game (a GIF of each, from a smoke run), its abilities and its stats; a change to a unit updates its
-page, its `docs/classes` page and the README together.
+page, its `docs/classes` page, [`battlefront_classes.md`](battlefront_classes.md) and the README together.
 
 | Unit | Artifact | Smoke run |
 |---|---|---|
@@ -102,9 +103,11 @@ them:
 The two sides share every pool. Each new process takes the look of its kind furthest below its
 share (`*bf-look-share*`, `bf-guard-skel-name`, `bf-turret-skel-name`, `bf-bot-skel-name`), from
 counts the director makes every frame; its side follows from its look (`bf-unit-team`). The setup's
-**units at once** count the whole city, both sides (60 to 200, 200 by default; round 45: a side
-until then), half a side, which sets the caps (`bf-caps-set!`), the same for both sides since round
-46: at 100 a side, 40 guards, 20 jetpacks, 20 robotguards and 20 spiders. Since round 58 half the
+**units at once** count the whole city, both sides (100 to 400, 400 by default since round 80, the
+author's wish; 60 to 200 until then; round 45: a side until then), half a side, which sets the caps
+(`bf-caps-set!`), the same for both sides since round 46: at 200 a side, 80 guards, 40 jetpacks, 40
+robotguards and 40 spiders. Spargus always has `BF_SPARGUS_AT_ONCE` (50) a side, its setup without
+the row (30 until round 80). Since round 58 half the
 guards of each side carry a rifle and half a grenade launcher (the red ones by their look's share,
 the blue ones by a hash of their pid, `bf-guard-weapon`); until then three in four had a rifle, the
 author finding the infantry mostly riflemen.
@@ -179,7 +182,9 @@ there: round 47 counted no guard death in 150 s. During a battle the mod's `die-
 sleep the same way (`assault-enemies.gc`), without the report.
 
 **Speed.** The units walk and run faster than the stock ones (`*bf-unit-pace*`): the guards 1.6
-times the stock, the jetpacks 1.5, the robotguards 3, the spiders 2.4. A clip covers its stock
+times the stock, the jetpacks 1.5, the robotguards on foot 1.6 (round 81, the author's wish: as fast
+as the guards, whose stock walk and run speeds are theirs; 3 before), the spiders 2.4. A rolling
+robotguard keeps `BF_ROBOT_ROLL_SPEED` (`bf-city-roll!`). A clip covers its stock
 ground times the kind's stride (`*bf-unit-stride*`), and plays at the pace over the stride: the
 guards' stride of 1.3 plays their walk and run 1.23 times as fast. With the stock ground (round 36)
 the guards' clips played 1.6 times as fast and looked sped up; with a stride of 1.6 their feet slide.
@@ -1172,7 +1177,8 @@ command posts:
 While the other side takes one of its control points, a side's units come down at the point
 nearest it, the attacked point itself until it turns neutral (`bf-transport-attacked`). Otherwise
 each try picks one of the side's headquarters and held points at random (`bf-transport-draw`) and
-brings up to 3 units, each of the kind its forming squad asks next (`bf-squad-next-kind`, 2.7b),
+brings up to `BF_SKY_BURST` units (6, a whole squad, round 80; 3 until then) at a held point, each of
+the kind its forming squad asks next (`bf-squad-next-kind`, 2.7b),
 else the kind its side lacks most against its caps (`bf-transport-next-kind`). A fallen unit's place stays counted for 5 s. One unit in four dropped
 at a control point is **posted** there (3 at most) and guards it while foes come within 150 m.
 
@@ -1209,7 +1215,27 @@ point. So a unit away from its goal **marches over the nav meshes**, which join 
    `nav-enemy-method-188`): for 1 s after such a crossing, no link poly sends it back to the mesh it
    left (`bf-link-hold!`, the method's override in `battlefront.gc`). A unit still stuck 4 s near its
    waypoint, off its point's own mesh, is put onto it (`BF_STUCK_HOP`): 26 in 150 s of battle, 175
-   in 3 minutes before round 47.
+   in 3 minutes before round 47. Round 80 (the author's report: squads' units teleported): the hop
+   happens only more than 70 m from the camera (`BF_HOP_UNSEEN`), and every unit's moves are
+   tracked twice a second (`bf-city-stuck-track`, from `bf-march-plan`). Until then only a squad's
+   leader and lone units refreshed theirs (`bf-city-sticky-goal`): the others counted as stuck 4 s
+   after they last led and were put onto their waypoint every 4 s, 2029 hops in 4 minutes of a
+   400-unit battle (run r80-230a), 19 after (run r80-230c).
+5. **Where units come down.** `bf-city-spawn-spot` skips a mesh with no way to any point (its
+   `*bf-ways*` next -1, the Port's mesh 3, round 80): units dropped there never left it.
+6. **Across the width.** The march follows links, so the squads all crossed a mesh on one line and
+   fought along it. A squad's leader on a leg of 70 m or more (`BF_VIA_MIN`) first heads for a spot
+   of that mesh drawn near the leg's middle, within a third of its length (`bf-squad-via`,
+   `bf-mesh-spot`: a poly's middle moved up to 70 % of the way to one of its corners, off the lanes
+   that keep to a street's sides), its way by it at most 1.35 times the direct one plus 15 m; never
+   on a leg that ends at a bridge, whose hop starts near the waypoint.
+7. **Bridges between districts.** Round 80 looked for more: `gaps.py` (session tool) listed the 12
+   pairs of free poly edges of Jak 2's meshes facing each other within 35 m, and scenario 231 probed
+   each in game. Eleven are walled (a 0.3 m sphere stops at 1 m and 2 m up on all three lines across),
+   the district walls between the city's levels; the twelfth, 0 m wide between meshes 0 and 23, is
+   the runtime bridge 0 already. The level port's `links` cannot cross it: their strip of polys is
+   as wide as the gap, so a 0 m gap gives polys of no area. Spargus's manifest has no link on
+   purpose (the force field walls the pass).
 
 ### 2.7b Squads
 
@@ -1219,11 +1245,11 @@ as Battlefront's AI squads do. No squad is shown, and the player is in none. The
 
 | Step | How |
 |---|---|
-| A squad's places | Six at most, in this order: rifleman, rifleman, grenadier, jetpack guard, spider, robotguard (`*bf-squad-place-kind*`). `bf-squad-new` keeps the places whose kind the side fields (its cap above 0), then draws 2 to 6 of them at random, never dropping the lowest one the side has room for now (its first unit). |
-| Its units | `bf-transport-next-kind` asks `bf-squad-next-kind` first: the forming squad's first place the side can fill now (`bf-squad-room?`, which puts that unit first in its pool; for places 0 to 2 a guard of that weapon, `bf-squad-pick-guard`, `bf-guard-grenadier?`). With none fillable, a squad that has a unit waits up to 10 s from its making for room (`BF_SQUAD_FORM_TIME`; its side brings no unit meanwhile), then is complete. A side at its caps brings a unit each time one falls: drawn among the kinds with room alone and closed at once, its squads had one unit (Spargus's 30 a side, scenario 229's first run). |
+| A squad's places | Six at most, in this order: rifleman, rifleman, grenadier, jetpack guard, spider, robotguard (`*bf-squad-place-kind*`). `bf-squad-new` keeps the places whose kind the side fields (its cap above 0), then draws a size of 2 to 6 and leaves places out down to it, never the lowest one the side has room for now (its first unit): first those of a kind with no room, then one of the kind fullest against its cap (`bf-squad-fill`). Round 80: dropped at random, the guards' places filled first, the guards reached their cap while the other kinds stood at 45 to 70 of 80, and the forming squads waited for guards: 332 units awake at most of 400 (run r80-230a), 400 after (run r80-230b). |
+| Its units | `bf-transport-next-kind` asks `bf-squad-next-kind` first: the forming squad's first place the side can fill now (`bf-squad-room?`, which puts that unit first in its pool; for places 0 to 2 a guard of that weapon, `bf-squad-pick-guard`, `bf-guard-grenadier?`). With none fillable, a squad that has a unit waits up to 3 s from its making for room (`BF_SQUAD_FORM_TIME`; its side brings no unit meanwhile; 10 s until round 80), then is complete. A side at its caps brings a unit each time one falls: drawn among the kinds with room alone and closed at once, its squads had one unit (Spargus's 30 a side, scenario 229's first run). |
 | Joining | Every spawn path (a ship's `drop-unit`, `bf-city-spawn-near`, `bf-city-edge-spawn`) calls `bf-squad-join!` once the unit is awake: the place of its kind and weapon, else of its kind, else one more unit. A unit brought more than 30 m (`BF_SQUAD_GATHER`) from the squad's first unit starts a new squad. At a control point the squad's next units come down within 16 m of its first (`BF_SQUAD_SPAWN_REACH`). |
-| Leader, anchor, pace | Twice a second `bf-squad-update` (in `bf-city-steer`): the leader is the unit awake of the lowest place, a jetpack guard last (it flies ahead: squads led by one came 200 to 750 m apart); the anchor is a unit of the squad in a fight (`bf-city-engaged?`), else the leader; the pace is the slowest unit's run, the leader's walk while a unit out of a fight lags 14 to 80 m behind it (`BF_SQUAD_WAIT`, `BF_SQUAD_LOST`). |
-| The march | `bf-march-plan`: the leader marches to its point as a lone unit does (2.7), its run capped by the pace (`*bf-march*` speed), and sets the squad's point. Every other unit follows the anchor (`bf-squad-follow`) to its own place 4 m round it, a sixth of a turn by its place (`BF_SQUAD_RING`): straight there on the anchor's nav mesh, else by the ways to the squad's point; within 3 m it walks, within 8 m it keeps the pace, farther it runs (a robotguard unrolled). |
+| Leader, anchor, pace | Twice a second `bf-squad-update` (in `bf-city-steer`): the leader is the unit awake of the lowest place, a jetpack guard last (it flies ahead: squads led by one came 200 to 750 m apart); the anchor is a unit of the squad in a fight (`bf-city-engaged?`), else the leader; the pace is the slowest unit's run, the leader's walk while a unit out of a fight lags 35 to 120 m behind it (`BF_SQUAD_WAIT`, `BF_SQUAD_LOST`; 14 to 80 m until round 80). |
+| The march | `bf-march-plan`: the leader marches to its point as a lone unit does (2.7), its run capped by the pace (`*bf-march*` speed), and sets the squad's point; on a long leg it detours across the mesh's width (`bf-squad-via`, 2.7). In its point's zone with no foe there, it heads for a spot of its own up to 45 m from the point (`bf-squad-aim`, `BF_SQUAD_SPREAD`), drawn again within 14 m of it or after 25 s, walking within the zone's 60 m. Every other unit follows the anchor (`bf-squad-follow`) to its own place round it, 7 m, odd places 3 m farther (`BF_SQUAD_RING`, `BF_SQUAD_RING_STEP`), a sixth of a turn by its place: straight there on the anchor's nav mesh, else by the ways to the squad's point. Within 4 m of it (`BF_SQUAD_HOLD`) it walks its lanes while the squad walks; its speed rises from the squad's pace 12 m away to its run 40 m away (`BF_SQUAD_EASE`, `BF_SQUAD_CATCH`; a robotguard unrolled). Round 80 (the author's report: units sped up and teleported): a ring of 4 m and a run from 8 m out made the units sprint and stop in turn, 8143 sprinting unit-frames in 4 minutes at 400 units, 2740 after. |
 | Cut off | A unit with no way from its mesh to the squad's point runs its lanes there: `bf-city-unit-goal` gives a squad's units other than its leader the squad's point, which `bf-city-choose-branch` follows. Before, such units walked their lanes at random and ended 200 to 600 m from their squad. |
 | Spargus | The Freedom League's squads defend the Oracle in place of hunting (2.8b): the leader's point is the artifact's and its place `bf-squad-defend-spot`, on a ring round the Oracle, 12 m plus 0 to 3 times 4 m (`BF_DEFEND_RING`, `BF_DEFEND_RING_STEP`), the golden angle apart by squad; round the Krimzon Guard unit nearest it while it is under attack (`*bf-defend*`). The Krimzon Guard's squads march on it as its lone units did. |
 
@@ -1259,6 +1285,41 @@ to build the red guard, the jetpack guards and the transports from the player's 
 ([guide](../guides/models_from_the_discs.md)); `game.gp` builds their art groups with
 `build-actor`, and `task extract` bakes them into `ctypesa` and `ctypesc`. The red guard plays the
 blue guard's clips (`bf-guard-clips`), so the stock guard code drives it unchanged.
+
+**An open East Market.** The level's `hide_prototypes` (`port.jsonc`) hides the East Market's
+(`ctymarkb`) raised hover-vehicle road, with its pillars, rails, glass, car blockers and red lamps
+(`city-mark-highway-*`, `city-mark-redlight-bulb*`), and its parasols (`city-mark-umbrella`)
+(round 81, the author's wish); the shop fronts' awnings stay. No other district uses these
+prototypes, and the market's nav meshes lie on the ground under them. The road's collision goes
+three ways (`goalc/build_level/common/fr3_import.cpp`, `Merger::merge`):
+
+- **Tagged collision.** A hidden prototype's own collision goes with it where the source fr3 tags
+  its collision with its prototype, which this repository's decompiler does
+  (`extract_collide_frags.cpp`).
+- **`hide_level_collision`.** Jak 2 keeps most of the road's collision in the market's own mesh,
+  untagged: the deck 2 m under its glass, walls for vehicles only up to 60 m high along its sides,
+  slopes at its ends. The level's collision lying on the hidden prototypes' triangles within
+  `reach_y` (2.5 m) up or down goes, then, within `invisible_reach` (4 m) of them, the collision
+  that nothing still drawn backs (at most 2 of its corners, edge middles and middle within about
+  half a meter of a kept TIE or tfrag triangle) and the walls only vehicles collide with (pat
+  `nojak` set, `nopilot` clear: Jak walks through them, shots and probes stop on them). Both take
+  only triangles whose middle lies above `min_y` (9.5 m): the ground stays. The same rule takes
+  the stains and blotches stuck on the road (Jak 2 draws them as shrubs, one strip each): a strip
+  with half its corners or more on the hidden prototypes' triangles and less than half on what
+  stays drawn would float, so its indices become strip restarts (498 triangles).
+- **`clear_boxes`.** A box takes the tfrag triangles and the level's own collision lying in it: the
+  middle within it across, the highest corner within it in height, so the ground under a box's
+  bottom stays and a wall reaching down into it goes. TIE and its tagged collision stay. Two boxes
+  take the two narrow stone ramps (4.5 m wide) up to the road from the market's ground, by its
+  north corner and by its south leg; a third takes the slope the road's east end runs down into
+  the ground on (its middle under 9.5 m, half backed by the ground). The two wide ramps up to the
+  palace's landing, at the road's west end, stay (the author's wish).
+
+The build log counts each (`fr3 import: hidden prototypes`, `fr3 import: clear boxes`).
+`tools/fr3_check --dump <prefix> <box>` writes the collision, TIE, tfrag and shrub triangles of a
+box to text files, in meters: the up-facing collision whose top lies under 9.6 m covers 23,941 m2 near the
+road, as in Jak 2's. The ground's lighting is baked with the road's shadow: the lanes where it ran
+look dark from above. Scenario 238 films the market, scenario 239 probes where the road stood.
 
 **The map.** The level port's `citymap` step lays Jak 2's minimap textures out into one picture
 (`bf-havenj2-map.gc`, generated), drawn on the menus and on L3; the HUD's minimap shows Jak 2's
@@ -1639,7 +1700,10 @@ game ends the battle first (`game-info` `initialize!` wrapper, `bf-stop-now!`).
 | `custom_assets/jak3/ports/battlefront-havenj2/port.jsonc` | The Jak 2 city's level port manifest |
 | `custom_assets/jak3/ports/battlefront-spargus/port.jsonc` | Spargus's level port manifest |
 | `scripts/battlefront/` | The generators of the icons, maps and portraits, and of the Baron's and Ashelin's clips (`bf-baron-clips.glb`, `bf-ashelin-clips.glb`) |
-| `docs/classes/` | The players' page of each class |
+| `docs/classes/` | The players' page of each class: weapons, buttons, tips |
+| `docs/modding/current_mod/battlefront_classes.md` | Each class's exact numbers, timings, reaches and animation clips |
+| `docs/changelogs/<version>/` | The players' changelog of each release, with its pictures |
+| `docs/thumbnails/` | The thumbnail of each release's video, `v<version>.png` |
 | `scripts/modding/mod_models.py` | The models and sounds made from the player's discs at install (the mod's copy: its `extra`, `blades`, `made_clips`, `background`, `opaque` and `steady` keys, and `sounds`' lists of sources and capitalized names, are the mod's own) |
 | `scripts/level_port/`, `decompiler/level_extractor/`, `goalc/build_level/`, `tools/fr3_check.cpp` | The level port tooling of the mod Haven City: New Dawn, which builds Jak 2's city as a Jak 3 level; the merc draws keyed by material and primitive (round 70, with `goalc/build_actor/common/MercExtract.cpp`); a level's `hide_prototypes` (round 72, `steps/levels.py`) |
 | `game/graphics/opengl_renderer/foreground/Shadow2.cpp` | A shadow that no longer fits the buffers is dropped instead of stopping the game |
@@ -1665,7 +1729,7 @@ A battle of 400 units (200 a side) goes past several fixed sizes of the engine. 
 | A traffic type's counts | int8 | uint8 | `levels/city/traffic/traffic-engine-h.gc` | 224 guards wrapped past 127 |
 | A Jak 2 city nav mesh's users | 64 | 200 | `engine/nav/nav-mesh.gc` (`bf-nav-max-users`) | A headquarters' mesh after a redeploy's reset |
 | Animated processes a frame | 384 | 1024 | `engine/engine/engines.gc` | 340 units: its `break!` ended the game |
-| Process heap | 4960 KB | 8032 KB | `kernel/gkernel-h.gc` | A unit takes about 9.4 KB |
+| Process heap | 4960 KB | 8032 KB | `kernel/gkernel-h.gc` | A unit takes about 9.4 KB; at 400 units its free memory falls from 4.8 MB to a floor of 1.6 to 1.9 MB after 8 minutes, then holds (scenario 234, 12 minutes) |
 | Sleeping units per pool | 20 | 256 guards, 128 turrets, 64 robotguards and spiders | `levels/city/traffic/traffic-engine.gc` | A pool spawned a new unit every frame past 20 |
 | Attack controller's attackers | 64 | 512 | `levels/wascity/cty-attack-controller.gc` | Units without one corrupted memory |
 | Lightning controls | 64 | 512 | `engine/engine/engines.gc` | Every crimson guard keeps one for its tazer (`guard.gc`): a battle's guards filled the engine, and the lightning made after them (Krew's clones', a guard's tazer) never showed; 90 in use in scenario 163 |
@@ -1691,13 +1755,20 @@ discs and keeps the sounds named, under the mod's names, in `custom_assets/jak3/
 names keep every stock sound as it was. The release ships `extract_sbk` beside `mod_models`. In a
 worktree the appended COMMON.SBK lands in the shared `out/jak3/iso`.
 
+A sound can start another as a child (a STARTCHILDSOUND or BRANCH grain, its target named): the
+copied one keeps its target only if the target is copied too, under its stock name. `append-sbk`
+(`goalc/build_sbk/build_sbk.cpp`) resolves the name among the copied sounds and shifts the index
+past the bank's own sounds (round 81). Before, the Krimzon Guard's walk (`crimson-g-walk`) pointed
+at nothing, and the sound player (989snd `sfxgrain.cpp`) printed "indirect createchildsound" at
+each step heard; its armor's clink, `cg-armor-step`, is now copied beside it.
+
 | Sounds | From | Why |
 |---|---|---|
 | `bf-get-green`, `bf-get-red`, `bf-green-idle`, `bf-red-idle`, `bf-get-blue`, `bf-blue-idle`, `bf-blue-jak` | Jak 1's COMMON, when Jak 1 is installed (`optional_games`; `bf-jak1-sounds?`, a macro decided as the code compiles, picks Jak 1's or Jak 3's) | Green and red eco as in Jak 1 (round 68), blue eco too (round 73) |
 | `bf-red-fire`, `bf-red2-shot`, `bf-red3-fire`, `bf-pmkr-charge`, `bf-pmkr-fire`, `bf-purple-shot`, `bf-yellow-fire`, `bf-shield-hit` | Jak 3's mode banks MODEGUR1 to 3, MODEGUD1 and 3, MODEGUY1, MODELIT | A gun's sounds live in its mode bank, loaded only while Jak holds that gun (Lisp wiki jak3 4.46): Sig's shot and charge, the Baron's green shot and plant, the round grenades' launch (the red gun 3's), the rockets' (the dark gun 3's, `bf-purple-shot` since round 72, the author's wish: the red gun 3's until then), the force field's and shields' hits sounded only when Jak's own gun matched |
 | `bf-j1-ylw-fire`, `bf-j1-ylw-hit` | Jak 1's SWAMP (`yellow-fire`, `yellow-explode`), when Jak 1 is installed | The Baron's green shot's launch and burst as Jak 1's yellow eco shot (round 75, the author's wish: it sounded as the blaster). Jak 1 keeps them in level banks only, not in COMMON. Scenario 207's sound log: both played |
 | `bf-krew-spawn`, `bf-krew-travel` | Jak 2's CASBOSS1 | Krew's clones appearing (round 71) and travelling (round 73) |
-| `f-turret-engine`, `fly-turret-jets`, `crimson-g-walk` (stock names) | Jak 3's CITYKGF and CITYFFH | The city units' own sounds (round 74): the jetpack guards' engines and jets, the Krimzon Guard's walk. They live in city banks, which Spargus does not load: the sound log found them MISSING there |
+| `f-turret-engine`, `fly-turret-jets`, `crimson-g-walk`, `cg-armor-step` (stock names) | Jak 3's CITYKGF and CITYFFH | The city units' own sounds (round 74): the jetpack guards' engines and jets, the Krimzon Guard's walk and its armor's clink, a child of the walk (round 81). They live in city banks, which Spargus does not load: the sound log found them MISSING there |
 | `transport`, `tran-door-open` (stock names) | Jak 2's CTYWIDE3 | The troop transport's engine loop and door (round 74, `bf-transport.gc`): no Jak 3 bank holds them, and the transports were silent |
 
 The bank stores each name as the game looks it up, in capitals with `-` as `_` (`BF_RED_FIRE`):
@@ -1832,8 +1903,10 @@ An installed scenario runs at every boot and takes over pad 0: run
   the model.
 - **Haven City has no crates nor fruit stands** to remove: Jak 2's (`crate`, `cty-fruit-stand`) are
   actors, which the port leaves out. Scenario 158 counted every process of a battle there (none of
-  either) and looked at three of Jak 2's fruit stand places: only the markets' parasols and the
-  shops' shelves stand, part of the scenery.
+  either) and looked at three of Jak 2's fruit stand places: only the shops' shelves stand, part
+  of the scenery (the parasols are hidden since round 81, §2.8).
+- **The East Market's lanes stay dark** where its raised road stood: the ground's baked lighting
+  keeps the road's shadow (§2.8).
 - **About 10 units go NaN** in the first minute of a battle and are put back to sleep; the cause is
   not found.
 - **Nothing is saved:** a battle ends with the session, and the ammo it uses is Jak's.

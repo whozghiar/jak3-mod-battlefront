@@ -1,47 +1,39 @@
 # Robotguard
 
-This page describes the robotguard of both sides in the Battlefront mod: its health, its weapons, its
-controls and the animations it plays. Every class also moves with the left stick, aims with the right stick and opens the battle menu with START: see [Controls for every class](../../README.md#controls-for-every-class). Damage, armor and the health ring are explained in [Health, armor and damage](../../README.md#health-armor-and-damage).
+The heavy robot of both armies, blue for the Freedom League, red for the Krimzon Guard. It fires twin shots and grenades, shields itself and rolls up as a ball. Every class moves with the left stick and aims with the right stick; the [buttons every class shares](../../README.md#controls-for-every-class) move the camera and open the map and the battle menu.
 
 <p align="center">
-  <img src="../img/mod/robotguard.gif" width="400" alt="Robotguard: shots, shield, ball and grenade">
-  <img src="../img/mod/robotguard-punch.gif" width="400" alt="A robotguard punching three times while walking, its legs walking on">
+  <img src="../img/mod/robotguard.gif" width="400" alt="A robotguard firing, raising its red shield, rolling as a ball and throwing a grenade">
+  <img src="../img/mod/robotguard-punch.gif" width="400" alt="A robotguard punching three times while walking">
 </p>
 
-| | |
+|  |  |
 |---|---|
-| Sides | Both: blue for the Freedom League, red for the Krimzon Guard |
+| Side | Both: blue (Freedom League) or red (Krimzon Guard) |
 | Health | 35 |
 | Armor | 3 |
 
-## Weapons and abilities
+## Weapons
 
-| Weapon | Damage and use |
-|---|---|
-| Twin shots | 5 each, two shots 0.12 s apart |
-| Grenade | 25, 10 a life |
-| Punch | 12 |
-| Red shield | Stops every hit for 5 s, back 25 s later |
-| Ball | Rolls at 5.4 times Jak's own speed (2.1 times on foot) |
+| Weapon | Button | What it does |
+|---|---|---|
+| Twin shots | <img src="../img/buttons/R1.png" height="22" alt="R1"> | 5 each, two shots at a time |
+| Grenade | <img src="../img/buttons/L1.png" height="22" alt="L1"> | 25. 10 a life |
+| Punch | <img src="../img/buttons/square.png" height="22" alt="Square"> | 12. Standing or walking, not as a ball |
+| Red shield | <img src="../img/buttons/circle.png" height="22" alt="Circle"> | Stops every hit for 5 s; ready again 25 s later |
+| Ball | <img src="../img/buttons/R2.png" height="22" alt="R2"> | Rolls up as a ball and rolls fast |
 
 ## Controls
 
 | Button | Action |
 |---|---|
-| R1 | Twin shots |
-| L1 | Grenade |
-| Square | Punch, standing or walking; nothing as a ball |
-| Circle | Red shield |
-| R2 | Roll as a ball |
+| <img src="../img/buttons/R1.png" height="22" alt="R1"> | Twin shots |
+| <img src="../img/buttons/L1.png" height="22" alt="L1"> | Grenade |
+| <img src="../img/buttons/square.png" height="22" alt="Square"> | Punch |
+| <img src="../img/buttons/circle.png" height="22" alt="Circle"> | Red shield |
+| <img src="../img/buttons/R2.png" height="22" alt="R2"> | Roll as a ball |
 
-## Animations
+## Good to know
 
-| Animation | What plays |
-|---|---|
-| Idle, walk, run | The robotguard's `idle0`, `walk`, `run` |
-| Shots | `idle-shoot0-loop` |
-| Ball | Its ball clip |
-| Punch | `punch-close-rotate` (wind-up), `punch-close-go` (the blow), `punch-close-end` (back): standing on the whole body, walking or running on the upper body, the legs going on. Rolling up stops it at once |
-| Shield | Held still inside the red sphere |
-| Fall from the sky, landing | Its ball, then its ball-to-idle clip |
-| Death | An explosion |
+- On its legs it walks and runs as fast as a guard; rolled up as a ball it goes much faster.
+- The units you kill leave health packs while you are hurt. One fallen jetpack guard or robotguard in ten leaves 5 grenades.

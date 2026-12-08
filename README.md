@@ -6,13 +6,13 @@
   <img src="https://img.shields.io/badge/AI--assisted-Modding-purple.svg" alt="AI Assisted">
 </p>
 
-> **Contents:** [Overview](#overview) · [Game modes and maps](#game-modes-and-maps) · [Classes](#classes) · [Health, armor and damage](#health-armor-and-damage) · [Battle setup](#battle-setup) · [Menus](#menus) · [Controls](#controls-for-every-class) · [Download & Play](#download--play-via-opengoal-launcher-players) · [Developer Setup](#developer-setup--local-compilation) · [Technical Documentation](#technical-documentation)
+> **Contents:** [Overview](#overview) · [Game modes and maps](#game-modes-and-maps) · [Classes](#classes) · [Health, armor and damage](#health-armor-and-damage) · [Battle setup](#battle-setup) · [Menus](#menus) · [Controls](#controls-for-every-class) · [Changelog](#changelog) · [Download & Play](#download--play-via-opengoal-launcher-players) · [Developer Setup](#developer-setup--local-compilation) · [Technical Documentation](#technical-documentation)
 
 ---
 
 ## Overview
 A Star Wars Battlefront mode for Jak 3. The Freedom League and the Krimzon Guard fight over Jak 2's
-Haven City or Spargus, up to 200 units at once, and you play a soldier of either army.
+Haven City or Spargus, up to 400 units at once, and you play a soldier of either army.
 
 <p align="center">
   <img src="docs/img/mod/battle.gif" width="640" alt="A guard fighting in Jak 2's Haven City among both armies">
@@ -26,12 +26,16 @@ Haven City or Spargus, up to 200 units at once, and you play a soldier of either
   A unit on its way fights the enemies it meets, then goes on; each side's shots are its color.
 - **Squads:** both armies come onto the field and march in squads of 2 to 6 units: two riflemen, a grenadier, a
   jetpack guard, a spider robot and a robotguard at most. A squad comes down together and keeps together on its way
-  to its objective, each unit 4 m from its leader (a unit on foot), the leader slowing to a walk while one of them
-  falls 14 to 80 m behind. When one of them meets an enemy, the others gather round that one and fight. Squads are not
-  shown, and you are in none.
+  to its objective, each unit 7 to 10 m from its leader (a unit on foot), the leader slowing to a walk while one of
+  them falls 35 to 120 m behind. A unit that falls behind catches up gradually, faster the farther it is. When one of
+  them meets an enemy, the others gather round that one and fight. Squads are not shown, and you are in none.
+- **The whole width of the city:** each squad crosses a district by a spot of its own, drawn across its width, and
+  roams its objective's zone up to 45 m from the point. The fights spread over the squares and streets instead of
+  lining up along one route.
 
 <p align="center">
   <img src="docs/img/mod/squad-haven.gif" width="480" alt="A Freedom League squad of guards, spider robots and robotguards marching together across a square of Haven City">
+  <img src="docs/img/mod/battle-400.gif" width="480" alt="Seen from above, the two armies fighting across the whole width of a Haven City district, 400 units at once">
 </p>
 - **A game of its own:** a title menu, a battle setup, class, respawn and result pages in the look of the game's
   menus, in English and French. Missions, vehicles and saving are off during a battle. Nothing is saved: a battle
@@ -58,7 +62,11 @@ Each map has its own game mode. Pick it on the war zone page.
 </p>
 
 The whole of Jak 2's city, built at install from your Jak 2 and Jak 3 discs. Its doors stay closed: the war is in
-the streets.
+the streets. The East Market is open ground: its raised hover-vehicle road, the two ramps up to it and its parasols are gone.
+
+<p align="center">
+  <img src="docs/img/mod/east-market.jpg" width="480" alt="The East Market seen from above: its squares between the shop roofs, with no raised road and no parasols">
+</p>
 
 - **Points:** each side has two headquarters, held for good, and each of the 13 other districts has a control
   point, lettered A to M from the palace to the slums.
@@ -69,8 +77,8 @@ the streets.
   - Each point shows a beam of light in its holder's color.
 - **Reinforcements:**
   - A troop transport over each headquarters drops 100 units, then rises into the sky for good.
-  - Units fall from the sky at the points your side holds, first at the one nearest a point under attack. A
-    squad's units come down within 16 m of each other.
+  - Units fall from the sky at the points your side holds, first at the one nearest a point under attack: up to six
+    at once, a whole squad, its units within 16 m of each other.
   - You respawn at any of these points.
 - **Victory:** hold every control point for 20 s (the **Control points** condition), or wipe out the enemy's
   units. When the time limit runs out, the side holding more points wins, then the side with more units.
@@ -107,7 +115,7 @@ beside the Oracle are gone too: open ground all around it. No cactus stands anyw
   other. It is a wall: it harms nobody.
 - **Respawn:** each side respawns at its own camp only, all battle long, always on the battle's side of the force
   field; the Oracle's point is no respawn point. The respawn page offers the camp alone.
-- **Units:** always 30 a side at once.
+- **Units:** always 50 a side at once (100 in all); the setup has no row for it.
   - The Freedom League has no tickets.
   - The Krimzon Guard has the setup's units, Unlimited included. A fallen unit's place waits 5 s.
 - **The minimap:** the HUD's minimap shows Spargus's map.
@@ -172,8 +180,8 @@ Each side has a guard, a jetpack guard, a robotguard and a spider robot, and its
 Sig for the Freedom League, Baron Praxis and Krew for the Krimzon Guard. Each has its own model, moves, weapons, health
 and armor. Pick one on the class page before the battle, after a death, or through the battle menu's Redeploy.
 
-Each class has a page of its own, in [docs/classes](docs/classes/README.md): read it for its weapons and their
-damage, its controls and every animation it plays.
+Each class has a page of its own, in [docs/classes](docs/classes/README.md): its weapons, its buttons and what to
+know to play it.
 
 | Class | Side | Health | Armor | In a line |
 |---|---|---|---|---|
@@ -335,7 +343,7 @@ Left and Right change a setting; the choices stay from one battle to the next.
 |---|---|---|
 | Time limit | None, 5, 10, 15, 20 or 30 min | None |
 | Units per side (Spargus: Krimzon Guard units) | 50 to 1000 by 50, or Unlimited | 500 |
-| Units at once in the city | 60 to 200 by 20, both sides together (not in Spargus: 30 a side) | 200 |
+| Units at once in the city | 100 to 400 by 20, both sides together (not in Spargus: always 50 a side) | 400 |
 | Victory | Control points, or Units wiped out (not in Spargus) | Control points |
 | Special characters | Yes: Baron Praxis, Krew, Ashelin and Sig on the class page | Yes |
 | AI champions | Yes: each side's champion comes to fight once it has lost a tenth of its units | Yes |
@@ -379,6 +387,12 @@ Left and Right change a setting; the choices stay from one battle to the next.
 | START | The battle menu, the battle paused |
 
 *Recorded in game, in English or French.*
+
+## Changelog
+
+What changed in each version: [1.1.0](docs/changelogs/v1.1.0/README.md). The first version, 1.0.0, is described on
+its [release page](https://github.com/whozghiar/jak3-mod-battlefront/releases/tag/battlefront-v1.0.0). The
+thumbnail of each version's video is in [docs/thumbnails](docs/thumbnails).
 
 ## Download & Play via OpenGOAL Launcher (Players)
 
