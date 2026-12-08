@@ -5,7 +5,7 @@
   "mods": {
     "battlefront": {
       "displayName": "Jak 3: Battlefront",
-      "description": "Jak 3: Battlefront is an OpenGOAL mod inspired by Star Wars: Battlefront (2004).",
+      "description": "Jak 3: Battlefront is an OpenGOAL mod inspired by Star Wars: Battlefront (2004). Requires Jak 2, Jak 3 and Jak TPL.",
       "authors": [
         "whozghiar"
       ],
