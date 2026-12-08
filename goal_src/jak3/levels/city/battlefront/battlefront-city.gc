@@ -58,8 +58,11 @@
 ;; 35, the guards a little slower, 1.9; round 36, slower again, 1.6 (their legs keep pace, their
 ;; clip grounds the stock ones); round 49, the stock pace, 1.0: at 1.6 their walk and run clips
 ;; played 1.6 times as fast and looked sped up (the author's report); round 50, 1.6 again (the
-;; author's wish: the speed of round 36, the clips calibrated, `*bf-unit-stride*`).
-(define *bf-unit-pace* (new 'static 'array float 4 1.6 1.5 3.0 2.4))
+;; author's wish: the speed of round 36, the clips calibrated, `*bf-unit-stride*`). Round 81 (the
+;; author's wish): a robotguard on foot as fast as the guards, 1.6 (3.0 before): their stock walk
+;; and run speeds are the same, so both walk and run at the same speed; its roll keeps
+;; BF_ROBOT_ROLL_SPEED.
+(define *bf-unit-pace* (new 'static 'array float 4 1.6 1.5 1.6 2.4))
 
 ;; The ground each kind's walk and run clips cover against the stock one, in `bf-unit-kind` order:
 ;; the clips play at the kind's pace over its stride (`*bf-unit-pace*` / this). The guards' 1.3
@@ -871,8 +874,10 @@
 (defconstant BF_STUCK_MOVE (meters 3))
 (defconstant BF_STUCK_HOP (seconds 4))        ;; a marching unit stuck this long near its waypoint is put onto it (`bf-march-apply`; 8 s until round 31: guards still piled up between the Industrial Zone and the Slums, the author's play)
 (defconstant BF_STUCK_HOP_REACH (meters 20))  ;; 15 m until round 31
+(defconstant BF_HOP_UNSEEN (meters 70))       ;; a stuck unit is put onto its waypoint only this far from the camera (round 80)
 (define *bf-stuck-hops* (new 'static 'array int32 1 0)) ;; for the tests: units put onto their waypoint
 (define *bf-crossings* (new 'static 'array int32 1 0))  ;; for the tests: units onto their next mesh by its ground (`bf-march-cross!`)
+(define *bf-bridge-hops* (new 'static 'array int32 1 0)) ;; for the tests: units moved across a bridge (`bf-march-apply`)
 
 (deftype bf-goals (structure)
   "The units' goals (`bf-city-sticky-goal`), by process id (BF_GOAL_SLOTS)."
@@ -891,14 +896,14 @@
   (set! (-> *bf-goals* unit i) (the-as handle #f))
   )
 
-(defun bf-city-sticky-goal ((proc process) (team int))
-  "The control point unit PROC of side TEAM conquers (`bf-city-unit-goal`): drawn once
-   (`bf-city-goal-point`) and kept until its side holds it. Drawn again at each change of hands
-   (round 27), the units turned back at every capture, one spider going for points 7, 3, 8, 4 in
-   turn (round 29's tests). A unit that has not moved BF_STUCK_MOVE in BF_STUCK_TIME, more than
-   20 m from its point and out of a fight, draws another (its salt): units stood 35 to 80 s at
-   the same spot on their way, at the Port Gate's and the Industrial Zone's seams (round 29's
-   tests). -1 when its side holds every control point."
+(defun bf-city-stuck-track ((proc process))
+  "Twice a second for every unit of the battle (`bf-march-plan`, round 80) and in
+   `bf-city-sticky-goal`: unit PROC's slot of `*bf-goals*` (its place and the time it was there),
+   taken over when another unit had it, its place and time set again once it moved BF_STUCK_MOVE
+   from there or fights. Until round 80 only `bf-city-sticky-goal` did it, which a squad's unit other
+   than its leader never calls: such a unit counted as stuck 4 s after it last led and was put onto
+   its waypoint every 4 s on its march (`bf-march-apply`; 2029 times in 4 minutes of round 80's first
+   400-unit battle, the author's teleports). Returns its slot."
   (let* ((g *bf-goals*)
          (k (logand (-> proc pid) (+ BF_GOAL_SLOTS -1)))
          (h (process->handle proc))
@@ -912,12 +917,32 @@
       (vector-copy! (-> g pos k) here)
       (set! (-> g time k) now)
       )
+    (when (or (< BF_STUCK_MOVE (vector-vector-xz-distance here (-> g pos k)))
+              (bf-city-engaged? proc)
+              )
+      (vector-copy! (-> g pos k) here)
+      (set! (-> g time k) now)
+      )
+    k
+    )
+  )
+
+(defun bf-city-sticky-goal ((proc process) (team int))
+  "The control point unit PROC of side TEAM conquers (`bf-city-unit-goal`): drawn once
+   (`bf-city-goal-point`) and kept until its side holds it. Drawn again at each change of hands
+   (round 27), the units turned back at every capture, one spider going for points 7, 3, 8, 4 in
+   turn (round 29's tests). A unit that has not moved BF_STUCK_MOVE in BF_STUCK_TIME, more than
+   20 m from its point and out of a fight, draws another (its salt): units stood 35 to 80 s at
+   the same spot on their way, at the Port Gate's and the Industrial Zone's seams (round 29's
+   tests). -1 when its side holds every control point."
+  (let* ((g *bf-goals*)
+         (k (bf-city-stuck-track proc))
+         (now (-> *display* game-clock frame-counter))
+         (here (-> (the-as process-drawable proc) root trans))
+         )
     (let ((cur (-> g goal k)))
-      ;; moving, near its point or fighting: not stuck
-      (when (or (< BF_STUCK_MOVE (vector-vector-xz-distance here (-> g pos k)))
-                (bf-city-engaged? proc)
-                (and (>= cur 0) (< (vector-vector-xz-distance here (-> *bf* points cur pos)) (meters 20)))
-                )
+      ;; near its point: not stuck (moving or fighting: `bf-city-stuck-track`)
+      (when (and (>= cur 0) (< (vector-vector-xz-distance here (-> *bf* points cur pos)) (meters 20)))
         (vector-copy! (-> g pos k) here)
         (set! (-> g time k) now)
         )
@@ -1862,11 +1887,20 @@
     )
   )
 
-;; Round 79: the squads on the march (bf-transport.gc `*bf-squads*`).
-(defconstant BF_SQUAD_RING (meters 4))          ;; a squad's units keep this far round the one they follow
-(defconstant BF_SQUAD_HOLD (meters 3))          ;; a unit this close to its place there walks its lanes
-(defconstant BF_SQUAD_WAIT (meters 14))         ;; a squad's leader walks while one of its units out of a fight is farther than this from it,
-(defconstant BF_SQUAD_LOST (meters 80))         ;; and nearer than this (farther: left behind)
+;; Round 79: the squads on the march (bf-transport.gc `*bf-squads*`). Round 80 (the author's report:
+;; units of a squad teleported, ran into walls and sped up, breaking its pace; his wish: more room
+;; between them): a looser squad, 4 m round its anchor, 14 to 80 m of lag and a run past 8 m from its
+;; place until then.
+(defconstant BF_SQUAD_RING (meters 7))          ;; a squad's units keep this far round the one they follow, its odd places BF_SQUAD_RING_STEP farther
+(defconstant BF_SQUAD_RING_STEP (meters 3))
+(defconstant BF_SQUAD_HOLD (meters 4))          ;; a unit this close to its place keeps its anchor's speed
+(defconstant BF_SQUAD_EASE (meters 12))         ;; a unit this close to its place keeps its squad's pace,
+(defconstant BF_SQUAD_CATCH (meters 40))        ;; and runs from this far, faster by degrees between them
+(defconstant BF_SQUAD_WAIT (meters 35))         ;; a squad's leader walks while one of its units out of a fight is farther than this from it,
+(defconstant BF_SQUAD_LOST (meters 120))        ;; and nearer than this (farther: left behind)
+(defconstant BF_SQUAD_SPREAD (meters 45))       ;; a squad's leader heads for a spot this close to its point (`bf-squad-aim`),
+(defconstant BF_SQUAD_AIM_NEAR (meters 14))     ;; another once it is this close to it,
+(defconstant BF_SQUAD_AIM_TIME (seconds 25))    ;; or this long after it was drawn
 (defconstant BF_SQUAD_SPAWN_REACH (meters 16))  ;; a squad's next units come down this close to its first one (`bf-city-spawn-near`)
 
 (defun bf-squad-update ()
@@ -1960,6 +1994,115 @@
     )
   )
 
+(defun bf-mesh-spot ((m nav-mesh) (center vector) (reach float) (out vector))
+  "OUT: a spot of nav mesh M drawn at random: a poly drawn among those whose middle lies within REACH
+   of CENTER across and 3 m up or down (no upper deck, no link poly), then a point between its middle
+   and one of its corners, drawn too, up to 70 % of the way: across the whole width of a street, where
+   the lanes keep to its sides. Returns #f when no poly is there."
+  (let ((c (new 'stack-no-clear 'vector))
+        (n 0)
+        )
+    (dotimes (i (-> m poly-count))
+      (let ((poly (-> m poly-array i)))
+        (when (not (logtest? (-> poly pat) 4))
+          (poly-centroid m poly c)
+          (when (and (< (vector-vector-xz-distance c center) reach) (< (fabs (- (-> c y) (-> center y))) (meters 3)))
+            (+! n 1)
+            (when (zero? (rand-vu-int-count n))
+              (let ((corner (vector+! (new 'stack-no-clear 'vector)
+                                      (-> poly vertex (rand-vu-int-count (the-as int (-> poly vertex-count))))
+                                      (the-as vector (-> m bounds))
+                                      )
+                            )
+                    )
+                (vector-lerp! out c corner (* 0.7 (rand-vu)))
+                (set! (-> out y) (-> c y))
+                )
+              )
+            )
+          )
+        )
+      )
+    (> n 0)
+    )
+  )
+
+(defun bf-squad-aim ((s int) (unit citizen) (goal int) (out vector))
+  "OUT: where squad S's leader UNIT heads in point GOAL's zone when no foe stands there (round 80, the
+   author's wish: the fights over the whole width of the streets, not along them): a spot of the
+   point's mesh within BF_SQUAD_SPREAD of the point (`bf-mesh-spot`), kept until the leader comes
+   within BF_SQUAD_AIM_NEAR of it or BF_SQUAD_AIM_TIME passes, drawn again for another point; then the
+   squad goes on to another spot, the point's zone walked over (its 50 m count for a capture). The
+   point itself when its mesh is not loaded or has no poly there. Returns OUT."
+  (let ((q *bf-squads*)
+        (m (-> *bf-march* goal goal))
+        )
+    (when (or (!= (-> q aim-goal s) goal)
+              (time-elapsed? (-> q aim-time s) BF_SQUAD_AIM_TIME)
+              (< (vector-vector-xz-distance (-> unit root trans) (-> q aim s)) BF_SQUAD_AIM_NEAR)
+              )
+      (set! (-> q aim-goal s) goal)
+      (set! (-> q aim-time s) (current-time))
+      (if (not (and m (bf-mesh-spot m (-> *bf* points goal pos) BF_SQUAD_SPREAD (-> q aim s))))
+          (vector-copy! (-> q aim s) (-> *bf* points goal pos))
+          )
+      )
+    (vector-copy! out (-> q aim s))
+    )
+  )
+
+;; a squad's leader detours across its mesh's width on a leg of its march this long or longer
+;; (`bf-squad-via`), and goes on to its waypoint once this close to the detour's spot
+(defconstant BF_VIA_MIN (meters 70))
+(defconstant BF_VIA_NEAR (meters 10))
+
+(defun bf-squad-via ((s int) (unit citizen) (out vector))
+  "In `bf-march-plan`, round 80 (the author's wish: the fights over the whole width of the districts,
+   not in lines along their streets): squad S's leader UNIT, on a leg of its march to waypoint OUT
+   BF_VIA_MIN long or longer, first heads for a spot of its mesh drawn near the leg's middle
+   (`bf-mesh-spot`, within a third of the leg's length), its way by the spot at most 1.35 times the
+   direct one plus 15 m: the squads, which all took the same links, crossed each mesh on one line.
+   Drawn once a leg (a new mesh or a waypoint moved 15 m), given up within BF_VIA_NEAR of it. OUT
+   becomes the spot while the leader heads there (the caller skips a leg that ends at a bridge,
+   whose hop starts near OUT). Returns OUT."
+  (let* ((q *bf-squads*)
+         (m (-> unit nav state mesh))
+         (k (if m (bf-ways-index m) -1))
+         (pos (-> unit root trans))
+         (d (vector-vector-xz-distance pos out))
+         )
+    (when (>= k 0)
+      ;; a new leg: a new spot, when it is long enough
+      (when (or (!= (-> q via-mesh s) k) (< (meters 15) (vector-vector-xz-distance (-> q via-to s) out)))
+        (set! (-> q via-mesh s) k)
+        (vector-copy! (-> q via-to s) out)
+        (set! (-> q via-on s) 0)
+        (when (< BF_VIA_MIN d)
+          (let ((mid (vector-lerp! (new 'stack-no-clear 'vector) pos out 0.5)))
+            (dotimes (try 3)
+              (when (and (zero? (-> q via-on s))
+                         (bf-mesh-spot m mid (fmax (meters 15) (* 0.35 d)) (-> q via s))
+                         (< (+ (vector-vector-xz-distance pos (-> q via s)) (vector-vector-xz-distance (-> q via s) out))
+                            (+ (* 1.35 d) (meters 15))
+                            )
+                         )
+                (set! (-> q via-on s) 1)
+                )
+              )
+            )
+          )
+        )
+      (if (and (nonzero? (-> q via-on s)) (< (vector-vector-xz-distance pos (-> q via s)) BF_VIA_NEAR))
+          (set! (-> q via-on s) 0)
+          )
+      (if (nonzero? (-> q via-on s))
+          (vector-copy! out (-> q via s))
+          )
+      )
+    out
+    )
+  )
+
 (defun bf-squad-follow ((unit citizen) (s int) (anchor citizen))
   "In `bf-march-plan`: UNIT of squad S follows ANCHOR, its leader or the one of its units that fights
    (`bf-squad-update`), to its own place round it (BF_SQUAD_RING away, a sixth of a turn by its
@@ -1980,12 +2123,23 @@
          (n (-> w count))
          )
     (vector-copy! spot (-> anchor root trans))
-    (+! (-> spot x) (* BF_SQUAD_RING (sin a)))
-    (+! (-> spot z) (* BF_SQUAD_RING (cos a)))
-    (let ((d (vector-vector-xz-distance (-> unit root trans) spot)))
+    (let ((r (+ BF_SQUAD_RING (if (logtest? (bf-squad-place unit) 1) BF_SQUAD_RING_STEP 0.0))))
+      (+! (-> spot x) (* r (sin a)))
+      (+! (-> spot z) (* r (cos a)))
+      )
+    (let ((d (vector-vector-xz-distance (-> unit root trans) spot))
+          (walk (* (-> unit speed-scale) (-> unit speed-walk)))
+          (pace (-> q pace s))
+          )
+      ;; at its anchor's speed while it walks or stands (its lanes then), the squad's pace while it
+      ;; marches; faster by degrees from BF_SQUAD_EASE to its run at BF_SQUAD_CATCH (round 80: it ran
+      ;; from 8 m, then walked within 3 m: sprints and stops)
+      (if (and (-> anchor nav) (<= (-> anchor nav target-speed) (* 1.1 (* (-> anchor speed-scale) (-> anchor speed-walk)))))
+          (set! pace walk)
+          )
       (cond
-        ((< d BF_SQUAD_HOLD)
-         (set! (-> unit nav target-speed) (* (-> unit speed-scale) (-> unit speed-walk)))
+        ((and (< d BF_SQUAD_HOLD) (<= pace walk))
+         (set! (-> unit nav target-speed) walk)
          )
         ((and m
               (< n BF_MARCH_MAX)
@@ -2008,7 +2162,11 @@
                  )
              )
            )
-         (set! (-> w speed n) (if (< (* 2.0 BF_SQUAD_RING) d) -1.0 (-> q pace s)))
+         (set! (-> w speed n) (lerp pace
+                                    (fmax pace (* (-> unit speed-scale) (-> unit speed-run)))
+                                    (fmax 0.0 (fmin 1.0 (/ (- d BF_SQUAD_EASE) (- BF_SQUAD_CATCH BF_SQUAD_EASE))))
+                                    )
+               )
          (+! (-> w count) 1)
          )
         ;; no way from its mesh: its lanes to its squad's point, running, no idle stop
@@ -2049,20 +2207,33 @@
                    )
                )
          (run (* (-> unit speed-scale) (-> unit speed-run)))
+         (foe? #f)
          )
-    (if (and (not hunt?) (>= goal 0) (not (bf-city-zone-foe team goal (-> unit root trans) to)))
-        (vector-copy! to (-> *bf* points goal pos))
-        )
+    (when (and (not hunt?) (>= goal 0))
+      (set! foe? (bf-city-zone-foe team goal (-> unit root trans) to))
+      (if (not foe?)
+          (vector-copy! to (-> *bf* points goal pos))
+          )
+      )
     ;; a squad of the Freedom League defends Spargus's artifact (round 79)
     (when (and hunt? (>= s 0))
       (set! goal BF_ARTIFACT_POINT)
       (bf-squad-defend-spot s to)
       )
-    ;; a squad's leader: its point for the others, its squad's pace
+    ;; a squad's leader: its point for the others, its squad's pace; with no foe in the point's
+    ;; zone, its own spot there (`bf-squad-aim`, round 80), walked to once in the zone
     (when lead?
       (set! (-> q goal s) goal)
       (set! run (fmin run (-> q pace s)))
+      (when (and (not hunt?) (>= goal 0) (not foe?))
+        (bf-squad-aim s unit goal to)
+        (if (< (vector-vector-xz-distance (-> unit root trans) (-> *bf* points goal pos)) BF_ZONE_REACH)
+            (set! run (fmin run (* (-> unit speed-scale) (-> unit speed-walk))))
+            )
+        )
       )
+    ;; whether it moves (its stuck hop, `bf-march-apply`), for every unit (round 80)
+    (bf-city-stuck-track unit)
     ;; a unit with a foe in sight fights it (the stock guard's own attack), no march
     (when (and (-> unit nav) (bf-city-walking? unit) (not (bf-city-engaged? unit)))
       (cond
@@ -2083,6 +2254,11 @@
                 )
            (set! (-> w hop (-> w count)) (if (>= nx 100) nx -1))
            )
+         ;; a squad's leader crosses its mesh by a spot across its width, not on a leg to a bridge
+         ;; (round 80)
+         (if (and lead? (< (-> w hop (-> w count)) 0))
+             (bf-squad-via s unit (-> w to (-> w count)))
+             )
          (set! (-> w speed (-> w count)) (if lead? run 0.0))
          (+! (-> w count) 1)
          )
@@ -2243,6 +2419,7 @@
                     )
                (change-to dest unit)
                (move-to-point! (-> unit root) (if from-a? (-> *bf-ways* end-b b) (-> *bf-ways* end-a b)))
+               (+! (-> *bf-bridge-hops* 0) 1)
                (set! (-> w unit i) (the-as handle #f))
                )
              )
@@ -2256,6 +2433,8 @@
             ;; it stands at its point (round 47: units 4 to 12 m from their point were put onto it)
             ((let ((k (logand (-> unit pid) (+ BF_GOAL_SLOTS -1))))
                (and (!= (-> unit nav state mesh) (-> w goal (-> w point i)))
+                    ;; never before the player's eyes (round 80, the author's report: units teleported)
+                    (< BF_HOP_UNSEEN (vector-vector-distance (-> unit root trans) (math-camera-pos)))
                     (= (-> *bf-goals* unit k) (process->handle unit))
                     (< BF_STUCK_HOP (- (-> *display* game-clock frame-counter) (-> *bf-goals* time k)))
                     (< (vector-vector-xz-distance (-> unit root trans) (-> w to i)) BF_STUCK_HOP_REACH)
@@ -2784,6 +2963,205 @@
     *null-kernel-context*
     )
   (none)
+  )
+
+;; For the tests (round 80): how the battle's units move, watched every frame (`bf-watch-tick`).
+(defconstant BF_WATCH_SLOTS 512)          ;; units watched, by process id (its low bits)
+(defconstant BF_WATCH_JUMP (meters 3))    ;; a move this long across in one frame is a jump (a teleport)
+(defconstant BF_WATCH_SPIKE 1.35)         ;; a move faster than this times the unit's run is a spike
+(defconstant BF_WATCH_LOG 24)             ;; jumps printed as they happen, at most
+
+(deftype bf-watch (structure)
+  "The units' moves since `bf-watch-reset!`: each unit's place and target speed the frame before, by
+   process id, and the counts `bf-watch-report` prints."
+  ((unit    handle BF_WATCH_SLOTS)
+   (pos     vector BF_WATCH_SLOTS :inline)
+   (frame   int32  BF_WATCH_SLOTS)      ;; the watch's frame it was last seen
+   (speed   float  BF_WATCH_SLOTS)      ;; its nav target speed then
+   (marked  int32  BF_WATCH_SLOTS)      ;; bit 0: it spiked, bit 1: it jumped
+   (frames  int32)                      ;; frames watched
+   (seen    int32)                      ;; unit-frames on foot in its walk (`bf-city-walking?`)
+   (jumps   int32)                      ;; jumps, any state
+   (spikes  int32)                      ;; unit-frames walking faster than BF_WATCH_SPIKE its run
+   (sprints int32)                      ;; times a walking unit's target speed went from its walk to its run
+   (hops0   int32)                      ;; `*bf-stuck-hops*` at the reset
+   (cross0  int32)                      ;; `*bf-crossings*` at the reset
+   (bridge0 int32)                      ;; `*bf-bridge-hops*` at the reset
+   )
+  )
+
+(define *bf-watch* (new 'static 'bf-watch))
+
+(defun bf-watch-reset! ()
+  "For the tests: `*bf-watch*` emptied, its counts from now."
+  (let ((w *bf-watch*))
+    (dotimes (i BF_WATCH_SLOTS)
+      (set! (-> w unit i) (the-as handle #f))
+      (set! (-> w marked i) 0)
+      )
+    (set! (-> w frames) 0)
+    (set! (-> w seen) 0)
+    (set! (-> w jumps) 0)
+    (set! (-> w spikes) 0)
+    (set! (-> w sprints) 0)
+    (set! (-> w hops0) (-> *bf-stuck-hops* 0))
+    (set! (-> w cross0) (-> *bf-crossings* 0))
+    (set! (-> w bridge0) (-> *bf-bridge-hops* 0))
+    )
+  (none)
+  )
+
+(defun bf-watch-tick ()
+  "For the tests, once a frame: each awake unit of the battle (the traffic's trackers) against its
+   place the frame before. A move over BF_WATCH_JUMP across is a jump (printed, the first
+   BF_WATCH_LOG); walking its lanes or marching (`bf-city-walking?`), a move faster than
+   BF_WATCH_SPIKE times its run is a spike, and its target speed going from its walk or less to its
+   run a sprint. A unit not seen the frame before (just woken) only gets its place."
+  (let ((w *bf-watch*)
+        (te *traffic-engine*)
+        (dt (seconds-per-frame))
+        )
+    (+! (-> w frames) 1)
+    (when (and te (nonzero? te))
+      (dotimes (ti 2)
+        (let ((tr (-> te tracker-array ti)))
+          (dotimes (i (-> tr active-object-count))
+            (let ((proc (handle->process (-> tr active-object-list i))))
+              (when (and proc (type? proc citizen) (>= (bf-unit-team proc) 0))
+                (let* ((u (the-as citizen proc))
+                       (k (logand (-> u pid) (+ BF_WATCH_SLOTS -1)))
+                       (h (process->handle u))
+                       (walk? (bf-city-walking? u))
+                       (ts (if (-> u nav) (-> u nav target-speed) 0.0))
+                       )
+                  (when (and (= (-> w unit k) h) (= (-> w frame k) (+ (-> w frames) -1)))
+                    (let ((d (vector-vector-xz-distance (-> u root trans) (-> w pos k)))
+                          (dy (fabs (- (-> u root trans y) (-> w pos k y))))
+                          (run (* (-> u speed-scale) (-> u speed-run)))
+                          (walk (* (-> u speed-scale) (-> u speed-walk)))
+                          )
+                      (when (and (< BF_WATCH_JUMP d) (< dy d))
+                        (when (< (-> w jumps) BF_WATCH_LOG)
+                          (format 0 "SMOKE jump ~D (~A) ~S ~M m" (-> u pid) (-> u type symbol)
+                                  (if (-> u next-state) (-> u next-state name) 'none) d)
+                          (format 0 " from ~M ~M to ~M ~M~%" (-> w pos k x) (-> w pos k z) (-> u root trans x) (-> u root trans z))
+                          )
+                        (+! (-> w jumps) 1)
+                        (logior! (-> w marked k) 2)
+                        )
+                      (when (and walk? (< d BF_WATCH_JUMP))
+                        (+! (-> w seen) 1)
+                        (when (< (* BF_WATCH_SPIKE run dt) d)
+                          (+! (-> w spikes) 1)
+                          (logior! (-> w marked k) 1)
+                          )
+                        (if (and (<= (-> w speed k) (* 1.1 walk)) (<= (* 0.9 run) ts) (< (* 1.2 walk) run))
+                            (+! (-> w sprints) 1)
+                            )
+                        )
+                      )
+                    )
+                  (when (!= (-> w unit k) h)
+                    (set! (-> w unit k) h)
+                    (set! (-> w marked k) 0)
+                    )
+                  (vector-copy! (-> w pos k) (-> u root trans))
+                  (set! (-> w frame k) (-> w frames))
+                  (set! (-> w speed k) ts)
+                  )
+                )
+              )
+            )
+          )
+        )
+      )
+    )
+  (none)
+  )
+
+(defun bf-watch-report ((tag string) (out (pointer int32)))
+  "For the tests: `*bf-watch*`'s counts since its reset, printed, and into OUT: 0 jumps, 1 units that
+   jumped, 2 spikes, 3 units that spiked, 4 sprints, 5 unit-frames walking, 6 stuck hops, 7 bridge
+   hops, 8 crossings by ground, 9 frames. Then each side's units in each point's zone
+   (`*bf-zone-near*`) and the nav meshes with a unit on them out of `*bf-ways*`', each mesh with none
+   listed (its middle, its radius and the nearest control point's distance)."
+  (let ((w *bf-watch*)
+        (jumped 0)
+        (spiked 0)
+        )
+    (dotimes (i BF_WATCH_SLOTS)
+      (if (logtest? (-> w marked i) 2) (+! jumped 1))
+      (if (logtest? (-> w marked i) 1) (+! spiked 1))
+      )
+    (set! (-> out 0) (-> w jumps))
+    (set! (-> out 1) jumped)
+    (set! (-> out 2) (-> w spikes))
+    (set! (-> out 3) spiked)
+    (set! (-> out 4) (-> w sprints))
+    (set! (-> out 5) (-> w seen))
+    (set! (-> out 6) (- (-> *bf-stuck-hops* 0) (-> w hops0)))
+    (set! (-> out 7) (- (-> *bf-bridge-hops* 0) (-> w bridge0)))
+    (set! (-> out 8) (- (-> *bf-crossings* 0) (-> w cross0)))
+    (set! (-> out 9) (-> w frames))
+    (format 0 "SMOKE watch ~S: ~D frames, jumps ~D (~D units), spikes ~D unit-frames (~D units)"
+            tag (-> w frames) (-> w jumps) jumped (-> w spikes) spiked)
+    (format 0 " of ~D walking, sprints ~D, stuck hops ~D, bridge hops ~D, crossings ~D~%"
+            (-> w seen) (-> w sprints) (-> out 6) (-> out 7) (-> out 8))
+    (format 0 "SMOKE zones ~S:" tag)
+    (dotimes (i (-> *bf* point-count))
+      (format 0 " ~D:~D/~D" i (-> *bf-zone-near* i) (-> *bf-zone-near* (+ BF_POINT_MAX i)))
+      )
+    (format 0 "~%")
+    ;; the meshes with a unit on them
+    (let ((on (new 'stack-no-clear 'array 'int8 BF_WAY_MESHES))
+          (used 0)
+          (te *traffic-engine*)
+          )
+      (dotimes (m (-> *bf-ways* count))
+        (set! (-> on m) 0)
+        )
+      (when (and te (nonzero? te))
+        (dotimes (ti 2)
+          (let ((tr (-> te tracker-array ti)))
+            (dotimes (i (-> tr active-object-count))
+              (let ((proc (handle->process (-> tr active-object-list i))))
+                (when (and proc (type? proc nav-enemy) (>= (bf-unit-team proc) 0) (-> (the-as nav-enemy proc) nav))
+                  (let ((m (-> (the-as nav-enemy proc) nav state mesh)))
+                    (when m
+                      (let ((k (bf-ways-index m)))
+                        (when (and (>= k 0) (zero? (-> on k)))
+                          (set! (-> on k) 1)
+                          (+! used 1)
+                          )
+                        )
+                      )
+                    )
+                  )
+                )
+              )
+            )
+          )
+        )
+      (format 0 "SMOKE meshes ~S: ~D of ~D with a unit on them~%" tag used (-> *bf-ways* count))
+      (dotimes (m (-> *bf-ways* count))
+        (when (zero? (-> on m))
+          (let ((b (-> *bf-ways* mesh m bounds))
+                (near -1.0)
+                )
+            (dotimes (i (-> *bf* point-count))
+              (let ((d (vector-vector-xz-distance (the-as vector b) (-> *bf* points i pos))))
+                (if (or (< near 0.0) (< d near))
+                    (set! near d)
+                    )
+                )
+              )
+            (format 0 "SMOKE mesh ~D empty: middle ~M ~M ~M, radius ~M, nearest point ~M~%" m (-> b x) (-> b y) (-> b z) (-> b r) near)
+            )
+          )
+        )
+      )
+    )
+  0
   )
 
 (defun bf-squad-far ((s int))
@@ -4104,6 +4482,7 @@
   (none)
   )
 
+(defconstant BF_SKY_BURST 6)               ;; units one drop at a control point brings at once: a whole squad (round 80; BF_TRANSPORT_BURST, 3, until then)
 (defconstant BF_SPAWN_REACH (meters 250))  ;; units appear on the nav meshes this close to their control point (45 m until round 26, 90 m until round 27)
 (defconstant BF_RESPAWN_REACH (meters 90)) ;; the player comes down from the sky this close to the point he picked
 
@@ -4156,7 +4535,11 @@
         )
     (dotimes (k (-> w count))
       (let ((m (-> w mesh k)))
-        (when (and m (or (not pt) (< (vector-vector-xz-distance (the-as vector (-> m bounds)) pt) (+ (-> m bounds r) reach))))
+        (when (and m (or (not pt) (< (vector-vector-xz-distance (the-as vector (-> m bounds)) pt) (+ (-> m bounds r) reach)))
+                   ;; a mesh with a way to the battle's first point (round 80): none to an isolated
+                   ;; one (the Port's pier, 40 polys), where a unit stayed for good
+                   (!= (-> w next k) -1)
+                   )
           (dotimes (i (-> m poly-count))
             (let ((poly (-> m poly-array i)))
               (when (not (logtest? (-> poly pat) 4))
@@ -4375,7 +4758,7 @@
   )
 
 (defun bf-city-spawn-near ((team int) (point int))
-  "Up to BF_TRANSPORT_BURST units of side TEAM, each of the kind it lacks most
+  "Up to BF_SKY_BURST units of side TEAM, each of the kind it lacks most
    (`bf-transport-next-kind`), over a nav poly drawn at random around control point POINT
    (`bf-city-spawn-spot`): the author wanted no ship there, the units anywhere on the meshes near
    the point, platforms too, coming down from the sky with their landing (round 25), from
@@ -4390,7 +4773,7 @@
    BF_SQUAD_SPAWN_REACH of its first one (round the point when no poly is that near). Returns how
    many came."
   (let ((done 0))
-    (dotimes (k BF_TRANSPORT_BURST)
+    (dotimes (k BF_SKY_BURST)
       (when (= k done)
         (let* ((kind (bf-transport-next-kind team))
                (at (new 'stack-no-clear 'vector))

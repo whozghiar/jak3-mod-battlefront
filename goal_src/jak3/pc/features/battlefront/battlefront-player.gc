@@ -211,10 +211,11 @@
          :idle 2 :walk 3 :run 3 :jump 3 :shoot 4 :special -1 :melee 3 :gun0 9 :gun1 11
          :ammo BF_AMMO_NONE :speed 1.5 :height 4.3 :fire-delay (seconds 0.8))
     ;; roboguard: roboguard-city-ag idle0 3, walk 10, run 11, idle-shoot0-loop 5, ball 13,
-    ;; punch-close-go 20; fists 11, 15
+    ;; punch-close-go 20; fists 11, 15. Round 81 (the author's wish): on foot as fast as the guards,
+    ;; 1.68 (2.1 before); as a ball, BF_ROLL_SPEED
     (new 'static 'bf-class-art :skel "skel-roboguard-city" :level 'ctypesc
          :idle 3 :walk 10 :run 11 :jump 3 :shoot 5 :special 13 :melee 20 :gun0 11 :gun1 15
-         :ammo BF_AMMO_NONE :speed 2.1 :height 4.8 :fire-delay (seconds 0.9))
+         :ammo BF_AMMO_NONE :speed 1.68 :height 4.8 :fire-delay (seconds 0.9))
     ;; spider: spydroid-ag idle 3, walk 4, run 5, attack-jump 6 (its bite), jump-wind-up 8 (its jump
     ;; since round 75, held crouched in the air: attack-jump read as a headbutt on every jump)
     (new 'static 'bf-class-art :skel "skel-spydroid" :level 'ctypesc

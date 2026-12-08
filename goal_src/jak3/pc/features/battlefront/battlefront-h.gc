@@ -153,9 +153,10 @@
 (defconstant BF_AT_ONCE_MIN 30)
 (defconstant BF_AT_ONCE_MAX 200) ;; 100 until round 44
 ;; The setup's units at once count the whole city, both sides (round 45, the author's wish: "200
-;; guards at once in the whole city"; rounds 41 to 44 counted a side): half of it each side.
-(defconstant BF_CITY_AT_ONCE_MIN 60)
-(defconstant BF_CITY_AT_ONCE_MAX 200)
+;; guards at once in the whole city"; rounds 41 to 44 counted a side): half of it each side. Round
+;; 80 (the author's wish): 100 to 400, 400 by default (60 to 200, 200 by default until then).
+(defconstant BF_CITY_AT_ONCE_MIN 100)
+(defconstant BF_CITY_AT_ONCE_MAX 400)
 
 ;; The guard pool's sleeping units (traffic-engine.gc reset-and-init-from-manager points guard-a's
 ;; slots here): the most guards a battle has (72 + 40) and room to spare, where the stock 20 slots
@@ -178,8 +179,8 @@
 ;; transports bring it (levels/city/battlefront/bf-transport.gc).
 ;; Spargus's armies (round 59, the author's wish): this many units a side at once, whatever the setup
 ;; asks (battlefront.gc `bf-start-battle!`); the setup's units are the Krimzon Guard's tickets (500 at
-;; most until round 71)
-(defconstant BF_SPARGUS_AT_ONCE 30)
+;; most until round 71). Round 80 (the author's wish): 100 at once, 50 a side (30 until then).
+(defconstant BF_SPARGUS_AT_ONCE 50)
 (defconstant BF_KIND_COUNT 4)
 (define *bf-kinds* (new 'static 'array int32 4 6 16 14 15))
 (define *bf-team-caps* (new 'static 'array int32 8 43 17 0 0 24 12 12 12))
@@ -355,7 +356,7 @@
 (deftype bf-config (structure)
   ((minutes  int32)   ;; time limit, 0 for none (`*bf-time-choices*`)
    (units    int32)   ;; units per side, 50 to 1000 by 50, then 0: unlimited (round 44)
-   (at-once  int32)   ;; units on the street at once in the whole city, both sides, 60 to 200 by 20, 200 by default, half a side (`bf-caps-set!`; round 45: rounds 41 to 44 counted a side, 30 to 200)
+   (at-once  int32)   ;; units on the street at once in the whole city, both sides, 100 to 400 by 20, 400 by default, half a side (`bf-caps-set!`; round 80: 60 to 200 until then; round 45: rounds 41 to 44 counted a side, 30 to 200)
    (victory  int32)   ;; BF_WIN_POINTS or BF_WIN_UNITS
    (special  int32)   ;; 1: the special characters can be picked on the class page (Baron Praxis, round 45; 1 by default since round 60), 0: not
    (ai-special int32) ;; 1: each side's champion comes into the battle, played by the game (battlefront-baron.gc `bf-boss-update`), 0: not (round 62, the author's wish)
@@ -364,7 +365,7 @@
    )
   )
 
-(define *bf-config* (new 'static 'bf-config :minutes 0 :units 500 :at-once 200 :victory 0 :special 1 :ai-special 1 :team-a 1 :team-b 0))
+(define *bf-config* (new 'static 'bf-config :minutes 0 :units 500 :at-once 400 :victory 0 :special 1 :ai-special 1 :team-a 1 :team-b 0))
 (define *bf* (new 'static 'bf-state :phase BF_PHASE_OFF :team BF_TEAM_FF :winner BF_TEAM_NONE))
 ;; a zero handle names process 0, which is not #f: start with no process
 (set! (-> *bf* avatar) (the-as handle #f))

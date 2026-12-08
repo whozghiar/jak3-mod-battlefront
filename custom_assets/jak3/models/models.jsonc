@@ -326,9 +326,11 @@
       {"from": "jak2/SBK/CASBOSS1.SBK", "names": {"bf-krew-spawn": "krew-spawn", "bf-krew-travel": "krew-travel"}},
       // the city units' own sounds (round 74): the Freedom League turrets' engines and jets and the
       // Krimzon Guard walk, stored in city banks that Spargus does not load (the OG_SOUND_LOG census
-      // of a Spargus battle found them MISSING), copied under their stock names
+      // of a Spargus battle found them MISSING), copied under their stock names. The walk starts the
+      // armor's clink as its child sound by name: copied too, else every step logged "indirect
+      // createchildsound"
       {"from": "jak3/SBK/CITYKGF.SBK", "names": {"f-turret-engine": "f-turret-engine", "fly-turret-jets": "fly-turret-jets"}},
-      {"from": "jak3/SBK/CITYFFH.SBK", "names": {"crimson-g-walk": "crimson-g-walk"}},
+      {"from": "jak3/SBK/CITYFFH.SBK", "names": {"crimson-g-walk": "crimson-g-walk", "cg-armor-step": "cg-armor-step"}},
       // Jak 2's troop transport's engine loop and door (round 74: bf-transport.gc plays them, and no
       // Jak 3 bank holds them; the sound log found them MISSING in every war zone)
       {"from": "jak2/SBK/CTYWIDE3.SBK", "names": {"transport": "transport", "tran-door-open": "tran-door-open"}}

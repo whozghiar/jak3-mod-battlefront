@@ -265,6 +265,13 @@
    (goal     int32      BF_SQUAD_MAX)         ;; its leader's point (`bf-march-plan`), -1 none
    (pace     float      BF_SQUAD_MAX)         ;; its leader's speed: its slowest unit's run, a walk while one lags
    (spot     vector     BF_SQUAD_MAX :inline) ;; where its first unit came
+   (aim      vector     BF_SQUAD_MAX :inline) ;; where its leader heads in its point's zone (battlefront-city.gc `bf-squad-aim`, round 80)
+   (aim-goal int32      BF_SQUAD_MAX)         ;; the point `aim` was drawn for, -1 none
+   (aim-time time-frame BF_SQUAD_MAX)         ;; when it was drawn
+   (via      vector     BF_SQUAD_MAX :inline) ;; its leader's detour across its mesh's width (battlefront-city.gc `bf-squad-via`, round 80)
+   (via-to   vector     BF_SQUAD_MAX :inline) ;; the waypoint the detour was drawn for
+   (via-mesh int32      BF_SQUAD_MAX)         ;; the ways' mesh it was drawn on, -1 none
+   (via-on   int32      BF_SQUAD_MAX)         ;; 1 while the leader still heads for it
    (unit     handle     BF_SQUAD_SLOTS)
    (squad    int32      BF_SQUAD_SLOTS)
    (mark-of  int32      BF_SQUAD_SLOTS)
@@ -286,6 +293,9 @@
       (set! (-> q mark s) -1)
       (set! (-> q born s) 0)
       (set! (-> q goal s) -1)
+      (set! (-> q aim-goal s) -1)
+      (set! (-> q via-mesh s) -1)
+      (set! (-> q via-on s) 0)
       (set! (-> q leader s) (the-as handle #f))
       (set! (-> q anchor s) (the-as handle #f))
       )
@@ -353,14 +363,27 @@
     )
   )
 
-(defconstant BF_SQUAD_FORM_TIME (seconds 10)) ;; a squad with a unit waits this long for room for its other places
+(defun bf-squad-fill ((team int) (k int) (now int) (left int))
+  "How full kind K (`*bf-kinds*` index) of side TEAM is against its cap, NOW of them awake and LEFT
+   room for more: 10 with no room left, else NOW over its cap (0 to 1). For `bf-squad-new`."
+  (if (<= left 0)
+      10.0
+      (/ (the float now) (the float (max 1 (-> *bf-team-caps* (+ (* 4 team) k)))))
+      )
+  )
+
+(defconstant BF_SQUAD_FORM_TIME (seconds 3)) ;; a squad with a unit waits this long for room for its other places (10 s in round 79: its side brought no unit meanwhile, and the armies stayed under their caps)
 
 (defun bf-squad-new ((team int) (now (pointer int32)))
   "A new squad for side TEAM, made its forming squad: the first index with no unit awake at the last
    look (`bf-squad-update`), made over 2 s ago and forming for neither side. Its places: those whose
    kind side TEAM fields (*bf-team-caps* above 0), 2 to 6 of them drawn at random, the lowest whose
    kind it has room for now (NOW, its units awake by kind) always kept: its first unit, its leader.
-   The others come as room frees (`bf-squad-next-kind`, BF_SQUAD_FORM_TIME): drawn among the kinds
+   Round 80: a place of a kind with no room left now is left out first, then one of the kind fullest
+   against its cap (`bf-squad-fill`): squads of three guards first left the guards at their cap
+   and the other kinds far under theirs (round 80's first 400-unit battle: 157 guards of 160, 45 to
+   70 of each other kind of 80), the forming squads waiting for guards. The others come as room frees
+   (`bf-squad-next-kind`, BF_SQUAD_FORM_TIME): drawn among the kinds
    with room alone, a side at its caps, bringing one unit at a time as its units fell, made squads of
    one (scenario 229's first run, Spargus's 30 units a side). Returns its index; -1 when all
    BF_SQUAD_MAX are in use; -3 when no place has room now."
@@ -390,13 +413,36 @@
           (if (< low 0)
               (return -3)
               )
-          ;; places left out at random down to SIZE, never the lowest with room
+          ;; places left out down to SIZE, never the lowest with room: first those of a kind with no
+          ;; room now, then one of the kind fullest against its cap, at random among its places
           (while (< size n)
-            (let ((p (rand-vu-int-count BF_SQUAD_SIZE)))
-              (when (and (!= p low) (logtest? places (ash 1 p)))
-                (logclear! places (ash 1 p))
-                (+! n -1)
+            (let ((worst -1)
+                  (worst-fill -1.0)
+                  (left (new 'stack-no-clear 'array 'int32 4))
+                  )
+              (dotimes (k 4)
+                (set! (-> left k) (- (-> *bf-team-caps* (+ (* 4 team) k)) (-> now k) (bf-fallen-count team k)))
                 )
+              ;; each kind's places still in, against its room
+              (dotimes (p BF_SQUAD_SIZE)
+                (when (and (!= p low) (logtest? places (ash 1 p)))
+                  (let* ((k (-> *bf-squad-place-kind* p))
+                         (fill (bf-squad-fill team k (-> now k) (-> left k)))
+                         )
+                    (when (or (< worst-fill fill) (and (= worst-fill fill) (zero? (rand-vu-int-count 2))))
+                      (set! worst p)
+                      (set! worst-fill fill)
+                      )
+                    )
+                  )
+                )
+              (if (< worst 0)
+                  (set! size n)
+                  (begin
+                    (logclear! places (ash 1 worst))
+                    (+! n -1)
+                    )
+                  )
               )
             )
           (+! (-> q serial) 1)

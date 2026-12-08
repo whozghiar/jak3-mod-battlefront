@@ -308,6 +308,9 @@ struct GrainData {
   s8 play_reg[4] = {};
   s32 play_sound_id = -1;
   std::string play_snd_name;
+  // MOD battlefront: play_sound_id was found from play_snd_name among the parsed sounds, so it
+  // indexes that list (do_append_sbk shifts it past the bank's own sounds)
+  bool play_sound_resolved = false;
 
   bool is_tone() const { return type == 1 || type == 9; }
   bool is_lfo() const { return type == 4; }
@@ -946,6 +949,7 @@ static std::vector<SoundData> parse_sbk_metadata(const fs::path& metadata_path,
       auto it = name_to_idx.find(g.play_snd_name);
       if (it != name_to_idx.end()) {
         g.play_sound_id = it->second;
+        g.play_sound_resolved = true;
         lg::info("[build_sbk] resolved STARTCHILDSOUND '{}' to sound_id={}", g.play_snd_name,
                  g.play_sound_id);
       } else {
@@ -1113,7 +1117,7 @@ static TailGrowResult grow_name_table_tail(std::span<const u8> bank_span,
 
 // ── Internal append helper ───────────────────────────────────────────────
 static void do_append_sbk(const fs::path& input,
-                          const std::vector<SoundData>& new_sounds,
+                          std::vector<SoundData> new_sounds,
                           const fs::path& output) {
   auto file_data = file_util::read_binary_file(input);
   if (file_data.empty()) {
@@ -1193,6 +1197,18 @@ static void do_append_sbk(const fs::path& input,
   const u32 sfxud_offset = br.read<u32>();
 
   const std::vector<u8> old_sounds(bank_span.data() + first_sound, bank_span.data() + first_grain);
+
+  // MOD battlefront: a child sound (STARTCHILDSOUND, STOPCHILDSOUND, BRANCH) resolved by name
+  // indexes the appended sounds, which follow the bank's n_old own sounds once appended. Unshifted,
+  // it started the bank's own sound of that index; unresolved (-1), the sound player (989snd
+  // sfxgrain.cpp) logs "indirect createchildsound" each time the sound plays.
+  for (auto& s : new_sounds) {
+    for (auto& g : s.grains) {
+      if (g.is_playsound() && g.play_sound_resolved) {
+        g.play_sound_id += (s32)n_old;
+      }
+    }
+  }
 
   const u32 n_new = (u32)new_sounds.size();
   u32 total_new_grains = 0;
