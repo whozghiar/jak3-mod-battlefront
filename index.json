@@ -1,7 +1,7 @@
 {
   "schemaVersion": "1.0.0",
   "sourceName": "Jak 3 - Battlefront Source",
-  "lastUpdated": "2026-11-17T00:35:47Z",
+  "lastUpdated": "2026-12-08T16:28:55Z",
   "mods": {
     "battlefront": {
       "displayName": "Jak 3: Battlefront",
@@ -18,6 +18,21 @@
       ],
       "websiteUrl": "https://github.com/whozghiar/jak3-mod-battlefront",
       "versions": [
+        {
+          "version": "1.1.0",
+          "publishedDate": "2026-12-08T16:28:55Z",
+          "supportedGames": [
+            "jak3"
+          ],
+          "assets": {
+            "windows": "https://github.com/whozghiar/jak3-mod-battlefront/releases/download/battlefront-v1.1.0/windows-battlefront-v1.1.0.zip",
+            "linux": "https://github.com/whozghiar/jak3-mod-battlefront/releases/download/battlefront-v1.1.0/linux-battlefront-v1.1.0.zip"
+          },
+          "checksums": {
+            "windows": "f9b7734e85ddeddbdddae2019488edbc3fd508a25f20586fcfd8d242380b628c",
+            "linux": "415ab926626f8f13967975822c050ed9ee800cb279c58fc5211d87bb4a2aad71"
+          }
+        },
         {
           "version": "1.0.0",
           "publishedDate": "2026-11-17T00:35:47Z",
