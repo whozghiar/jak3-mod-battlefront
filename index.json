@@ -1,7 +1,7 @@
 {
   "schemaVersion": "1.0.0",
   "sourceName": "Jak 3 - Battlefront Source",
-  "lastUpdated": "2026-12-08T16:28:55Z",
+  "lastUpdated": "2026-12-08T20:58:54Z",
   "mods": {
     "battlefront": {
       "displayName": "Jak 3: Battlefront",
@@ -49,8 +49,8 @@
           }
         }
       ],
-      "coverArtUrl": "https://raw.githubusercontent.com/whozghiar/jak3-mod-battlefront/main/docs/img/mod/mod_cover.png",
-      "thumbnailArtUrl": "https://raw.githubusercontent.com/whozghiar/jak3-mod-battlefront/main/docs/img/mod/mod_cover.png"
+      "coverArtUrl": "https://raw.githubusercontent.com/whozghiar/jak3-mod-battlefront/main/docs/img/mod/mod_cover_youtube.png",
+      "thumbnailArtUrl": "https://raw.githubusercontent.com/whozghiar/jak3-mod-battlefront/main/docs/img/mod/mod_cover_opengoal.png"
     }
   },
   "texturePacks": {}

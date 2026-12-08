@@ -1704,6 +1704,7 @@ game ends the battle first (`game-info` `initialize!` wrapper, `bf-stop-now!`).
 | `docs/modding/current_mod/battlefront_classes.md` | Each class's exact numbers, timings, reaches and animation clips |
 | `docs/changelogs/<version>/` | The players' changelog of each release, with its pictures |
 | `docs/thumbnails/` | The thumbnail of each release's video, `v<version>.png` |
+| `docs/img/mod/mod_cover_opengoal.png`, `mod_cover_youtube.png` | The mod's two covers (AGENTS.md rule 9): the launcher's card in 4:5, the YouTube thumbnail and the launcher's mod page in 16:9. Both are a frame of the 1.1.0 teaser's Spargus capture (run r80-237a, `teaser3-sp-fps-a` 10225) with the title in Ottselesque |
 | `scripts/modding/mod_models.py` | The models and sounds made from the player's discs at install (the mod's copy: its `extra`, `blades`, `made_clips`, `background`, `opaque` and `steady` keys, and `sounds`' lists of sources and capitalized names, are the mod's own) |
 | `scripts/level_port/`, `decompiler/level_extractor/`, `goalc/build_level/`, `tools/fr3_check.cpp` | The level port tooling of the mod Haven City: New Dawn, which builds Jak 2's city as a Jak 3 level; the merc draws keyed by material and primitive (round 70, with `goalc/build_actor/common/MercExtract.cpp`); a level's `hide_prototypes` (round 72, `steps/levels.py`) |
 | `game/graphics/opengl_renderer/foreground/Shadow2.cpp` | A shadow that no longer fits the buffers is dropped instead of stopping the game |
