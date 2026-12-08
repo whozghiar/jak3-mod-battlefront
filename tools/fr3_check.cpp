@@ -6,12 +6,19 @@
 //                                       --draws <name filter> | --textures <name filter> |
 //                                       --models <name filter> | --squares <meters>]
 //
+// --dump <out prefix> xmin ymin zmin xmax ymax zmax writes the triangles with a vertex in that box
+// (meters) as three text files, one triangle per line, positions in meters: <prefix>-collision.txt
+// (9 floats, pat, prototype tag), <prefix>-tie.txt (9 floats, prototype, texture) and
+// <prefix>-tfrag.txt (9 floats, tree kind, texture). Used to find what a ported level keeps in a
+// place, and which source it comes from.
+//
 // --models lists the merc models (actors' skinned meshes) the level carries, one name per line.
 // --squares prints, for each square of that size (meters) on x and z holding some, the area (m2,
 // seen from above) of the level's collision ground (triangles facing up): "ix iz area" per line,
 // ix = floor(x / size). The level port builds its district map from it (which level's ground lies
 // under Jak).
 
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <map>
@@ -229,6 +236,185 @@ void print_palettes(const tfrag3::Level& lev) {
 
 // Triangles drawn per texture (and per TIE/shrub prototype) whose name contains a filter: to check
 // that some geometry made it into a level, and which prototypes a level has.
+/*!
+ * The triangles of a strip draw's index sequence (its runs, each followed by a restart, then its
+ * plain indices), in the order its vis groups split it, as index triples; GROUP_OF gets the vis
+ * group index of each triangle (-1 if the draw has none). STRIPS false: the indices are a list.
+ */
+std::vector<std::array<u32, 3>> draw_triangles(const tfrag3::StripDraw& draw,
+                                               bool strips,
+                                               std::vector<int>* group_of) {
+  std::vector<u32> flat;
+  for (const auto& run : draw.runs) {
+    for (u32 i = 0; i < run.length; i++) {
+      flat.push_back(run.vertex0 + i);
+    }
+    flat.push_back(UINT32_MAX);
+  }
+  flat.insert(flat.end(), draw.plain_indices.begin(), draw.plain_indices.end());
+  std::vector<int> grp_at(flat.size(), -1);
+  size_t pos = 0;
+  for (size_t g = 0; g < draw.vis_groups.size(); g++) {
+    for (u32 k = 0; k < draw.vis_groups[g].num_inds && pos < flat.size(); k++) {
+      grp_at[pos++] = (int)g;
+    }
+  }
+  std::vector<std::array<u32, 3>> tris;
+  auto add = [&](size_t i, u32 a, u32 b, u32 c) {
+    if (a == UINT32_MAX || b == UINT32_MAX || c == UINT32_MAX) {
+      return;
+    }
+    tris.push_back({a, b, c});
+    if (group_of) {
+      group_of->push_back(grp_at[i]);
+    }
+  };
+  if (strips) {
+    for (size_t i = 0; i + 2 < flat.size(); i++) {
+      add(i, flat[i], flat[i + 1], flat[i + 2]);
+    }
+  } else {
+    for (size_t i = 0; i + 2 < flat.size(); i += 3) {
+      add(i, flat[i], flat[i + 1], flat[i + 2]);
+    }
+  }
+  return tris;
+}
+
+/*!
+ * --dump: the collision, TIE, tfrag and shrub triangles with a vertex in BOX (game units) into four
+ * text files named from PREFIX, positions in meters. Unpacks the level's trees.
+ */
+void dump_box(tfrag3::Level& lev, const std::string& prefix, const float* box) {
+  auto inside = [&](float x, float y, float z) {
+    return x >= box[0] && y >= box[1] && z >= box[2] && x <= box[3] && y <= box[4] && z <= box[5];
+  };
+  auto tex_name = [&](s32 idx) -> std::string {
+    if (idx < 0 || idx >= (s32)lev.textures.size()) {
+      return fmt::format("<tex{}>", idx);
+    }
+    return lev.textures[idx].debug_name;
+  };
+  constexpr float M = 1.f / 4096;
+  {
+    FILE* f = fopen((prefix + "-collision.txt").c_str(), "w");
+    const auto& v = lev.collision.vertices;
+    size_t n = 0;
+    for (size_t i = 0; i + 2 < v.size(); i += 3) {
+      if (!inside(v[i].x, v[i].y, v[i].z) && !inside(v[i + 1].x, v[i + 1].y, v[i + 1].z) &&
+          !inside(v[i + 2].x, v[i + 2].y, v[i + 2].z)) {
+        continue;
+      }
+      fmt::print(f, "{:.2f} {:.2f} {:.2f} {:.2f} {:.2f} {:.2f} {:.2f} {:.2f} {:.2f} {} {}\n",
+                 v[i].x * M, v[i].y * M, v[i].z * M, v[i + 1].x * M, v[i + 1].y * M,
+                 v[i + 1].z * M, v[i + 2].x * M, v[i + 2].y * M, v[i + 2].z * M, v[i].pat,
+                 v[i].pad2);
+      n++;
+    }
+    fclose(f);
+    fmt::print("collision: {} triangles\n", n);
+  }
+  auto write_tri = [&](FILE* f, const std::vector<tfrag3::PreloadedVertex>& verts,
+                       const std::array<u32, 3>& t, const std::string& a, const std::string& b) {
+    for (u32 k : t) {
+      if (k >= verts.size()) {
+        return false;
+      }
+    }
+    if (!inside(verts[t[0]].x, verts[t[0]].y, verts[t[0]].z) &&
+        !inside(verts[t[1]].x, verts[t[1]].y, verts[t[1]].z) &&
+        !inside(verts[t[2]].x, verts[t[2]].y, verts[t[2]].z)) {
+      return false;
+    }
+    fmt::print(f, "{:.2f} {:.2f} {:.2f} {:.2f} {:.2f} {:.2f} {:.2f} {:.2f} {:.2f} {} {}\n",
+               verts[t[0]].x * M, verts[t[0]].y * M, verts[t[0]].z * M, verts[t[1]].x * M,
+               verts[t[1]].y * M, verts[t[1]].z * M, verts[t[2]].x * M, verts[t[2]].y * M,
+               verts[t[2]].z * M, a, b);
+    return true;
+  };
+  {
+    FILE* f = fopen((prefix + "-tie.txt").c_str(), "w");
+    size_t n = 0;
+    for (auto& geom : lev.tie_trees) {
+      for (auto& tree : geom) {
+        tree.unpack();
+        for (const auto& draw : tree.static_draws) {
+          std::vector<int> grp;
+          const auto tris = draw_triangles(draw, tree.use_strips, &grp);
+          for (size_t i = 0; i < tris.size(); i++) {
+            std::string proto = "<none>";
+            if (grp[i] >= 0) {
+              const u32 p = draw.vis_groups[grp[i]].tie_proto_idx;
+              proto = p < tree.proto_names.size() ? tree.proto_names[p] : fmt::format("<proto{}>", p);
+            }
+            n += write_tri(f, tree.unpacked.vertices, tris[i], proto, tex_name(draw.tree_tex_id));
+          }
+        }
+      }
+    }
+    fclose(f);
+    fmt::print("tie: {} triangles\n", n);
+  }
+  {
+    FILE* f = fopen((prefix + "-tfrag.txt").c_str(), "w");
+    size_t n = 0;
+    for (auto& geom : lev.tfrag_trees) {
+      for (auto& tree : geom) {
+        tree.unpack();
+        for (const auto& draw : tree.draws) {
+          const auto tris = draw_triangles(draw, tree.use_strips, nullptr);
+          for (const auto& t : tris) {
+            n += write_tri(f, tree.unpacked.vertices, t, std::to_string((int)tree.kind),
+                           tex_name(draw.tree_tex_id));
+          }
+        }
+      }
+    }
+    fclose(f);
+    fmt::print("tfrag: {} triangles\n", n);
+  }
+  {
+    // shrub strips (each run between restarts its own strip, numbered in the 12th column): the
+    // decals (stains, blotches) Jak 2 sticks on surfaces are shrubs
+    FILE* f = fopen((prefix + "-shrub.txt").c_str(), "w");
+    size_t n = 0, strip = 0;
+    for (auto& tree : lev.shrub_trees) {
+      tree.unpack();
+      const auto& verts = tree.unpacked.vertices;
+      for (const auto& draw : tree.static_draws) {
+        const std::string proto = draw.proto_idx < tree.proto_names.size()
+                                      ? tree.proto_names[draw.proto_idx]
+                                      : fmt::format("<proto{}>", draw.proto_idx);
+        const size_t end = draw.first_index_index + draw.num_indices;
+        for (size_t i = draw.first_index_index; i + 2 < end; i++) {
+          const u32 a = tree.indices[i], b = tree.indices[i + 1], c = tree.indices[i + 2];
+          if (a == UINT32_MAX) {
+            strip++;
+            continue;
+          }
+          if (b == UINT32_MAX || c == UINT32_MAX || a >= verts.size() || b >= verts.size() ||
+              c >= verts.size()) {
+            continue;
+          }
+          const auto& va = verts[a];
+          const auto& vb = verts[b];
+          const auto& vc = verts[c];
+          if (!inside(va.x, va.y, va.z) && !inside(vb.x, vb.y, vb.z) && !inside(vc.x, vc.y, vc.z)) {
+            continue;
+          }
+          fmt::print(f, "{:.2f} {:.2f} {:.2f} {:.2f} {:.2f} {:.2f} {:.2f} {:.2f} {:.2f} {} {} {}\n",
+                     va.x * M, va.y * M, va.z * M, vb.x * M, vb.y * M, vb.z * M, vc.x * M,
+                     vc.y * M, vc.z * M, proto, tex_name(draw.tree_tex_id), strip);
+          n++;
+        }
+        strip++;
+      }
+    }
+    fclose(f);
+    fmt::print("shrub: {} triangles\n", n);
+  }
+}
+
 void print_draws(const tfrag3::Level& lev, const std::string& filter) {
   auto tex_name = [&](s32 idx) -> std::string {
     if (idx < 0 || idx >= (s32)lev.textures.size()) {
@@ -299,11 +485,13 @@ int main(int argc, char** argv) {
   const bool textures = argc == 4 && std::string(argv[2]) == "--textures";
   const bool models = argc == 4 && std::string(argv[2]) == "--models";
   const bool squares = argc == 4 && std::string(argv[2]) == "--squares";
-  if (argc != 2 && argc != 8 && !palettes && !draws && !textures && !models && !squares) {
+  const bool dump = argc == 10 && std::string(argv[2]) == "--dump";
+  if (argc != 2 && argc != 8 && !palettes && !draws && !textures && !models && !squares && !dump) {
     fmt::print(
         "usage: fr3_check <path/to/level.fr3> [xmin ymin zmin xmax ymax zmax (meters) | "
         "--palettes | --draws <name filter> | --textures <name filter> | "
-        "--models <name filter>]\n");
+        "--models <name filter> | --squares <meters> | --dump <prefix> xmin ymin zmin xmax ymax "
+        "zmax]\n");
     return 1;
   }
   Timer timer;
@@ -316,6 +504,14 @@ int main(int argc, char** argv) {
              lev.textures.size(), timer.getSeconds(), decompressed.size() / (1024 * 1024));
   if (palettes) {
     print_palettes(lev);
+    return 0;
+  }
+  if (dump) {
+    float box[6];
+    for (int i = 0; i < 6; i++) {
+      box[i] = std::stof(argv[4 + i]) * 4096;
+    }
+    dump_box(lev, argv[3], box);
     return 0;
   }
   if (draws) {

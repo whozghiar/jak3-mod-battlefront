@@ -31,6 +31,27 @@ struct Options {
   // TIE prototype is only known if the source fr3 was extracted with the prototype tags, see
   // collision_proto_tag.
   std::unordered_set<std::string> hidden_prototypes;
+  // MOD battlefront: when above 0, the level's own collision (no prototype tag) lying on the TIE
+  // prototypes of hidden_collision_prototypes (hidden ones) goes too: every corner, edge middle
+  // and middle of the triangle within half a meter or so across and this far up or down (game
+  // units) of their triangles, and the triangle's middle above hidden_collision_min_y (the ground
+  // kept). Jak 2's East Market road keeps its deck's collision in the level's mesh, 2 m under its
+  // glass. See Merger::merge.
+  float hidden_collision_reach_y = 0;
+  float hidden_collision_min_y = 0;
+  // MOD battlefront: when above 0, the level's own collision within this far across (game units)
+  // of those prototypes, its middle above hidden_collision_min_y, that no drawn triangle kept
+  // backs (at most 2 of its corners, edge middles and middle within half a meter or so of one),
+  // or that only vehicles collide with (pat nojak set, nopilot clear), goes too: the invisible
+  // rest of a hidden prop (Jak 2's hover-vehicle lanes keep walls up to 60 m high, for vehicles
+  // only, and their ends' slopes). Shrub strips (Jak 2's stains and blotches) lying on those
+  // prototypes, that what stays drawn doesn't back, go too: they would float.
+  float hidden_collision_invisible_reach = 0;
+  std::unordered_set<std::string> hidden_collision_prototypes;
+  // MOD battlefront: boxes (min corner, max corner, game units) whose tfrag triangles and the
+  // level's own collision (no prototype tag) go, by their middle across and their top in height:
+  // architecture of the source level left out. TIE prototypes and their collision stay.
+  std::vector<std::pair<math::Vector3f, math::Vector3f>> clear_boxes;
   // the source game's animated texture slots, by slot (common/texture/texture_slots.h): a draw
   // using a slot gets the slot's source texture (its name without -dest), static
   std::vector<std::string> anim_slot_names;
@@ -50,6 +71,11 @@ struct Stats {
   size_t collision_tris_clipped = 0;
   size_t hidden_proto_tris = 0;            // render triangles of hidden prototypes left out
   size_t hidden_proto_collision_tris = 0;  // and their collision
+  size_t hidden_shape_collision_tris = 0;  // level collision lying on hidden TIE triangles
+  size_t invisible_collision_tris = 0;     // level collision near them that nothing drawn backs
+  size_t hidden_decal_tris = 0;            // shrub decals stuck on them, that would float
+  size_t cleared_tfrag_tris = 0;           // tfrag triangles in clear_boxes
+  size_t cleared_collision_tris = 0;       // collision triangles in clear_boxes
   int untagged_collision_levels = 0;       // levels whose collision has no prototype tags
 };
 

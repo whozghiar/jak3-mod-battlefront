@@ -987,6 +987,18 @@ def import_fr3(ctx, level):
     hidden += [p for p in level.get("hide_prototypes", []) if p not in hidden]
     if hidden:
         out["hide_prototypes"] = hidden
+    if "hide_level_collision" in level:
+        # MOD battlefront: the level's own collision lying on the level's own hidden prototypes
+        # goes too, and near them what nothing drawn backs (goalc/build_level/common/fr3_import.h,
+        # hidden_collision_reach_y): {"reach_y": m, "min_y": m, "invisible_reach": m}, the
+        # collision whose middle lies above min_y only (the ground kept)
+        out["hide_level_collision"] = dict(level["hide_level_collision"],
+                                           prototypes=level.get("hide_prototypes", []))
+    if "clear_boxes" in level:
+        # MOD battlefront: [[xmin, ymin, zmin, xmax, ymax, zmax], ...] in meters: tfrag and level
+        # collision triangles lying in one (middle across, top in height) go, the TIE kept
+        # (fr3_import.h, clear_boxes)
+        out["clear_boxes"] = level["clear_boxes"]
     return out
 
 

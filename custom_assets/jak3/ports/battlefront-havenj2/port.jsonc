@@ -88,6 +88,32 @@
       // the playable city with a margin: the kilometers of backdrop mountains would blow the
       // collide hash grid up (Haven City: New Dawn's bounds)
       "collision_bounds": [-700, -200, -1000, 1400, 470, 2150],
+      // the East Market's (ctymarkb's) raised hover-vehicle road, its pillars, rails, glass, car
+      // blockers and red lamps, and its parasols (round 81, the author's wish: open market squares).
+      // Hidden with their collision; the market's nav meshes lie on the ground, under them. No
+      // other district uses these prototypes.
+      "hide_prototypes": ["city-mark-umbrella.mb",
+                          "city-mark-highway-section-01.mb", "city-mark-highway-section-45.mb",
+                          "city-mark-highway-section-glass.mb", "city-mark-highway-section-glass-45.mb",
+                          "city-mark-highway-section-seam-01.mb", "city-mark-highway-support-01.mb",
+                          "city-mark-highway-rail.mb", "city-mark-highway-rail-support.mb",
+                          "city-mark-highway-rail-endpiece.mb", "city-mark-highway-rail-under.mb",
+                          "city-mark-highway-metal-carblocker-01.mb",
+                          "city-mark-redlight-bulb.mb", "city-mark-redlight-bulb-base.mb"],
+      // Jak 2 keeps the road's collision in the market's own mesh: its deck 2 m under its glass,
+      // walls for vehicles up to 60 m high along its sides, slopes at its ends. The level's
+      // collision lying on these prototypes within 2.5 m up or down goes, and within 4 m of them
+      // what nothing drawn backs; only what has its middle above 9.5 m (the market's ground lies
+      // at 8 to 8.9 m and stays). The stains stuck on these prototypes, that nothing kept backs,
+      // go too: they would float
+      "hide_level_collision": {"reach_y": 2.5, "min_y": 9.5, "invisible_reach": 4},
+      // the two narrow stone ramps up to the road from the market's ground (by its north corner,
+      // x 520 to 525, and by its south leg, z 578 to 583), and the slope the road's east end runs
+      // down into the ground on (collision only, half backed by the ground it meets). A triangle
+      // goes by its middle across and its top in height: the ground under the boxes stays. The
+      // two wide ramps up to the palace's landing, at the road's west end, stay
+      "clear_boxes": [[519.0, 9.0, 575.0, 526.0, 21.5, 597.5], [666.0, 9.0, 576.8, 688.5, 21.5, 583.6],
+                      [680, 9.6, 422, 738, 22, 440]],
       // the bases (the Freedom League's by the hideout, the Krimzon Guard's at the palace's foot)
       // and a continue point in each district, the control points' respawn places
       "continues": ["ctysluma-alley", "ctypal-shaft",

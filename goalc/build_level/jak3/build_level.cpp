@@ -165,6 +165,26 @@ bool run_build_level(const std::string& input_file,
     for (const auto& name : imp.value("hide_prototypes", std::vector<std::string>{})) {
       opts.hidden_prototypes.insert(name);
     }
+    // MOD battlefront: {"prototypes": [...], "reach_y": m, "min_y": m, "invisible_reach": m}: the
+    // level's own collision lying on these hidden prototypes goes too, and near them what nothing
+    // drawn backs (fr3_import::Options::hidden_collision_reach_y, hidden_collision_invisible_reach)
+    if (imp.contains("hide_level_collision")) {
+      const auto& h = imp.at("hide_level_collision");
+      opts.hidden_collision_reach_y = h.value("reach_y", 0.f) * 4096.f;
+      opts.hidden_collision_min_y = h.value("min_y", 0.f) * 4096.f;
+      opts.hidden_collision_invisible_reach = h.value("invisible_reach", 0.f) * 4096.f;
+      for (const auto& name : h.value("prototypes", std::vector<std::string>{})) {
+        opts.hidden_collision_prototypes.insert(name);
+      }
+    }
+    // MOD battlefront: [[xmin, ymin, zmin, xmax, ymax, zmax], ...], in meters: tfrag and level
+    // collision triangles lying in one go, by their middle across and their top in height
+    // (fr3_import::Options::clear_boxes)
+    for (const auto& b : imp.value("clear_boxes", std::vector<std::vector<float>>{})) {
+      ASSERT_MSG(b.size() == 6, "import_fr3.clear_boxes: each box must have 6 values");
+      opts.clear_boxes.emplace_back(math::Vector3f(b[0], b[1], b[2]) * 4096.f,
+                                    math::Vector3f(b[3], b[4], b[5]) * 4096.f);
+    }
     const auto game = imp.value("game", std::string("jak2"));
     opts.anim_slot_names =
         game == "jak2" ? jak2_animated_texture_slots() : jak3_animated_texture_slots();
@@ -187,8 +207,15 @@ bool run_build_level(const std::string& input_file,
           st.anim_slot_draws, st.anim_slot_draws_mapped);
     }
     if (!opts.hidden_prototypes.empty()) {
-      lg::info("fr3 import: hidden prototypes: {} triangles, {} collision triangles",
-               st.hidden_proto_tris, st.hidden_proto_collision_tris);
+      lg::info(
+          "fr3 import: hidden prototypes: {} triangles, {} collision triangles, {} level "
+          "collision triangles lying on them, {} invisible near them, {} decal triangles on them",
+          st.hidden_proto_tris, st.hidden_proto_collision_tris, st.hidden_shape_collision_tris,
+          st.invisible_collision_tris, st.hidden_decal_tris);
+    }
+    if (!opts.clear_boxes.empty()) {
+      lg::info("fr3 import: clear boxes: {} tfrag triangles, {} collision triangles",
+               st.cleared_tfrag_tris, st.cleared_collision_tris);
     }
     if (st.untagged_collision_levels) {
       lg::warn(
