@@ -5,7 +5,8 @@ it: the ideas it rests on, how a battle runs, where the code lives, which engine
 and how to test it. Players read the root [`README.md`](../../../README.md) and each class's page in
 [`docs/classes`](../../classes/README.md); each class's exact numbers, timings and animation clips are in
 [`battlefront_classes.md`](battlefront_classes.md); the smoke tests are in
-[`battlefront_tests.md`](battlefront_tests.md).
+[`battlefront_tests.md`](battlefront_tests.md); the players' issues, their study and their
+resolution are in [`battlefront_issues.md`](battlefront_issues.md).
 
 **The mod's page** (AGENTS.md rule 8): https://claude.ai/artifact/Ub1nL2SLmu6ksaNHxmdwhe presents the mod as
 the root `README.md` does, with its pictures; a change to the mod updates it with the README.
